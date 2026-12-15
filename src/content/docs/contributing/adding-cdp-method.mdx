@@ -1,0 +1,171 @@
+---
+title: "添加 CDP 方法或 Web API"
+description: "通过两个实战配方演示如何为 Obscura 新增 CDP 方法与 JS Web API，包括处理器编写、分发器注册、Rust op 与 JS shim 的实现以及测试验证。"
+---
+
+两个最常见的扩展的两个配方：新增一个 CDP 方法，以及新增一个 JS Web API。
+
+## 添加 CDP 方法
+
+实战示例：`MyDomain.doThing`，接收 `{ name }` 并返回 `{ ok }`。
+
+### 1. 添加处理器
+
+在 `crates/obscura-cdp/src/domains/` 下创建或编辑一个文件：
+
+```rust
+// crates/obscura-cdp/src/domains/my_domain.rs
+use serde_json::{json, Value};
+use crate::dispatch::CdpContext;
+
+pub async fn do_thing(
+    params: &Value,
+    _ctx: &mut CdpContext,
+    _session_id: &Option<String>,
+) -> Result<Value, String> {
+    let name = params.get("name")
+        .and_then(|v| v.as_str())
+        .ok_or("missing name")?;
+
+    // 执行实际工作
+    Ok(json!({ "ok": true, "name": name }))
+}
+```
+
+### 2. 在分发器中注册
+
+在 `crates/obscura-cdp/src/domains/mod.rs` 中导出该模块：
+
+```rust
+pub mod my_domain;
+```
+
+分发器在匹配域之前会先拆分 `Domain.method`。在 `crates/obscura-cdp/src/dispatch.rs` 中添加一个域分支：
+
+```rust
+"MyDomain" if method == "doThing" => {
+    domains::my_domain::do_thing(&req.params, ctx, &req.session_id).await
+}
+```
+
+### 3. 测试它
+
+`crates/obscura-cdp/tests/cdp_my_domain.rs`：
+
+```rust
+use obscura_cdp::dispatch::{dispatch, CdpContext};
+use obscura_cdp::types::CdpRequest;
+use serde_json::json;
+
+#[tokio::test(flavor = "current_thread")]
+async fn my_domain_do_thing_returns_ok() {
+    let mut ctx = CdpContext::new();
+    let resp = dispatch(&CdpRequest {
+        id: 1,
+        method: "MyDomain.doThing".into(),
+        params: json!({ "name": "test" }),
+        session_id: None,
+    }, &mut ctx).await;
+
+    assert!(resp.error.is_none());
+    assert_eq!(resp.result.unwrap()["ok"], true);
+}
+```
+
+在 `crates/obscura-cdp/tests/integration.rs` 的 `integration_tests!` 列表中注册 `cdp_my_domain`，然后运行：
+
+```bash
+cargo nextest run --release --features render -p obscura-cdp --test integration -E 'test(cdp_my_domain::)'
+```
+
+## 添加 Web API
+
+`crypto.subtle.digest` 已经实现。下面的摘录展示了从 JS 到 Rust 的流程。扩展它时应修改现有的 op 与 shim，而不要注册重复的 op。
+
+### 1. 添加 Rust op
+
+在 `crates/obscura-js/src/ops.rs` 中：
+
+```rust
+#[op2]
+#[buffer]
+fn op_subtle_digest(#[string] algorithm: &str, #[buffer] data: &[u8]) -> Vec<u8> {
+    use sha1::Digest as _;
+    match algorithm.to_ascii_uppercase().as_str() {
+        "SHA-1"   => sha1::Sha1::digest(data).to_vec(),
+        "SHA-256" => sha2::Sha256::digest(data).to_vec(),
+        "SHA-384" => sha2::Sha384::digest(data).to_vec(),
+        "SHA-512" => sha2::Sha512::digest(data).to_vec(),
+        "SHA-512/224" => sha2::Sha512_224::digest(data).to_vec(),
+        "SHA-512/256" => sha2::Sha512_256::digest(data).to_vec(),
+        _ => vec![], // JS shim 会在此调用之前拒绝不受支持的名称。
+    }
+}
+```
+
+### 2. 注册该 op
+
+在同一文件中，将该 op 添加到 `build_extension()` 中的向量里：
+
+```rust
+let mut ops = vec![
+    op_dom(),
+    // 其他已注册的 op……
+    op_subtle_digest(),
+];
+```
+
+### 3. 添加 JS shim
+
+`crates/obscura-js/js/bootstrap.js` 中现有的 crypto 实现会在调用私有原生桥接之前校验输入。其 digest 方法为：
+
+```js
+async digest(algorithm, data) {
+  const name = (typeof algorithm === "string" ? algorithm : algorithm && algorithm.name || "")
+    .toUpperCase().replace("_", "-");
+  if (name !== "SHA-1" && name !== "SHA-256" && name !== "SHA-384" &&
+      name !== "SHA-512" && name !== "SHA-512/224" && name !== "SHA-512/256") {
+    throw new DOMException("Unrecognized algorithm name", "NotSupportedError");
+  }
+  return bufferOf(__obscuraCore.ops.op_subtle_digest(name, toBytes(data)));
+}
+```
+
+`toBytes` 与 `bufferOf` 是同一个 crypto 闭包中的辅助函数。该异步方法会将校验错误转换为被拒绝的 promise。不要把原生桥接暴露给页面脚本，也不要为不受支持的输入替换成其他算法。
+
+### 4. 如有需要，添加依赖
+
+`crates/obscura-js/Cargo.toml`：
+
+```toml
+sha1 = "0.10"
+sha2 = "0.10"
+```
+
+### 5. 冒烟测试
+
+```bash
+cargo build --release -p obscura-cli --bins --features render
+./target/release/obscura fetch https://example.com --eval "
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode('hi'))
+    .then(buf => {
+      document.body.textContent = Array.from(new Uint8Array(buf))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+    })
+" --dump text
+```
+
+## 提示
+
+- 保持 JS shim 轻量。所有副作用都通过 ops 完成。
+- 当校验失败需要拒绝 promise 时，使用异步包装器。
+- 遵循规范：Web API 的名称与形态会被 Puppeteer / Playwright 的包装层检查。
+- DOM 变更应通过 `op_dom`，而不是新增 op。
+- 对于需要在多个处理器之间触发的事件，使用 `bootstrap.js` 中已有的 `_makeListenerBox` 辅助函数。
+
+## 代码树中的实战示例
+
+- 带拦截的 CDP 方法：`crates/obscura-cdp/src/domains/page.rs` 中的 `do_navigate`。
+- 带 op + JS shim 的 Web API：`crypto.subtle.digest`（见上文）。
+- 纯 JS 实现的 Web API（无 op）：`bootstrap.js` 中的 `DOMParser`。
+- 带异步事件触发的 Web API：`bootstrap.js` 中的 `WebSocket`、`IntersectionObserver`。

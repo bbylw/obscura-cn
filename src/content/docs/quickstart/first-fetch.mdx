@@ -1,0 +1,76 @@
+---
+title: "第一次抓取"
+description: "用 obscura fetch 加载页面并执行 JavaScript，了解 --eval、等待时机与常用参数。"
+---
+
+`obscura fetch` 会加载一个 URL、执行其中的 JavaScript，并打印结果。
+
+## 加载一个页面
+
+```bash
+obscura fetch https://example.com
+```
+
+打印渲染后的 HTML。
+
+## 用 `--eval` 执行 JavaScript
+
+```bash
+obscura fetch https://example.com --eval "document.title"
+```
+
+```
+"Example Domain"
+```
+
+返回 JSON：
+
+```bash
+obscura fetch https://news.ycombinator.com \
+  --eval "Array.from(document.querySelectorAll('.titleline a')).slice(0, 5).map(a => a.textContent)"
+```
+
+## 多语句 eval
+
+`--eval` 只对一个表达式求值。如需多个语句，请用 IIFE 包裹：
+
+```bash
+obscura fetch https://example.com --eval "(function(){
+  const links = document.querySelectorAll('a');
+  return Array.from(links).map(a => a.href);
+})()"
+```
+
+以 `const` 或 `let` 开头的裸代码块会返回 `null`，因为 V8 给顶层声明的是空的完成值。
+
+## 等待合适的时机
+
+CLI 默认是 `load`。要在慢速站点上更快返回：
+
+```bash
+obscura fetch https://my-spa.example --wait-until domcontentloaded --eval "document.title"
+```
+
+| 级别 | 何时返回 |
+| --- | --- |
+| `domcontentloaded` | HTML 解析完成，脚本已执行 |
+| `load` | 所有子资源完成（默认） |
+| `networkidle2` | 500ms 内活动网络连接 ≤2 个 |
+| `networkidle0` | 500ms 内活动网络连接为 0 个 |
+
+Puppeteer 和 Playwright 默认使用 `load`。请显式设置 `waitUntil` 以选择不同的就绪条件。
+
+## 常用参数
+
+```
+--user-agent "..."        覆盖 User-Agent
+--timeout 30               导航超时（秒，默认 30）
+--wait 5                   加载后的固定延迟（秒）；省略则使用自适应稳定（上限 5s）
+--selector ".main"         等待 CSS 选择器；不过滤输出
+--proxy http://host:port    通过代理路由
+--stealth                  隐身客户端（TLS 指纹、追踪器拦截）
+-o, --output file.html     将输出写入文件
+-q, --quiet                 抑制日志
+```
+
+完整列表：[CLI 参考](/reference/cli/)。

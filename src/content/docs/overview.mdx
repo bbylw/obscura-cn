@@ -1,0 +1,51 @@
+---
+title: "文档概览"
+description: "Obscura 文档入口，按快速开始、指南、参考和贡献分类列出全部章节与相关链接。"
+---
+
+欢迎来到 Obscura 中文文档。指南的[上游源文件](https://github.com/h4ckf0r0day/obscura/tree/main/docs)维护在仓库中。如果你使用的是已安装的二进制文件，请查看[最新发行版](https://github.com/h4ckf0r0day/obscura/releases/latest)，或在你的发行版对应标签下打开文档。
+
+Obscura 是一个用 Rust 编写的独立无头浏览器引擎。它通过 V8 执行 JavaScript，并为 Puppeteer 和 Playwright 提供 Chrome DevTools Protocol 端点。这些文档描述的是 `main` 分支上的代码；已安装的发行版本可能有所不同。
+
+渲染和隐身都是一等公民能力。发行构建支持截图、能感知滚动的布局、活动驱动的 CDP 屏幕录制以及光栅 PDF 导出；隐身构建保留上述所有能力，同时新增 wreq/BoringSSL 传输和浏览器身份保护。
+
+## 快速开始
+
+- [安装](/quickstart/installation/)
+- [第一次抓取](/quickstart/first-fetch/)
+- [提取数据](/quickstart/extract-data/)
+- [连接 Puppeteer 或 Playwright](/quickstart/connect-puppeteer-playwright/)
+
+## 指南
+
+- [从源码构建](/guides/build-from-source/)
+- [配置隐身与代理](/guides/stealth-and-proxies/)
+- [Markdown 提取](/guides/markdown-extraction/)
+- [与 Puppeteer 一起使用](/guides/puppeteer/)
+- [与 Playwright 一起使用](/guides/playwright/)
+- [使用 MCP 服务器](/guides/mcp-server/)
+- [实时查看智能体会话](/guides/watch-agent-sessions/)
+- [作为 Rust 库使用](/guides/rust-library/)
+- [持久化 Cookie 与存储](/guides/persist-cookies-storage/)
+- [拦截并修改请求](/guides/intercept-requests/)
+- [大规模生产环境运行](/guides/production-at-scale/)
+
+## 参考
+
+- [CLI 参考](/reference/cli/)
+- [CDP 媒体参考](/reference/cdp-media/)
+- [环境变量](/reference/environment-variables/)
+
+## 贡献
+
+- [架构概览](/contributing/architecture/)
+- [添加 CDP 方法或 Web API](/contributing/adding-cdp-method/)
+- [测试与调试](/contributing/testing-debugging/)
+
+## 链接
+
+- 源码：https://github.com/h4ckf0r0day/obscura
+- 发行版：https://github.com/h4ckf0r0day/obscura/releases
+- 问题：https://github.com/h4ckf0r0day/obscura/issues
+
+许可证：Apache-2.0。

@@ -1,0 +1,104 @@
+---
+title: "实时查看智能体会话"
+description: "复用驱动页面的同一条 CDP 连接捕获帧，把运行中的智能体会话实时推送到本地浏览器标签页观看。"
+---
+
+通过驱动页面的同一条 CDP 连接捕获帧。不同的浏览器连接拥有各自的目标；另开一条连接并不能让查看器附加到已存在的智能体会话上。CLI 的 `fetch` 和 stdio MCP 同样运行在独立的浏览器会话中。
+
+## 用 Puppeteer 运行查看器
+
+使用启用了渲染功能的 Obscura 版本，以及 Node.js 22 或更高版本：
+
+```bash
+obscura serve --port 9222
+npm install puppeteer-core
+```
+
+将以下代码保存为 `watch.mjs`。把你的自动化逻辑放在示例中导航的位置，并使用同一个 `page` 对象。查看器每秒两次轮询一张 JPEG，并通过 Server-Sent Events 发送给本地浏览器标签页。
+
+```js
+import http from 'node:http';
+import puppeteer from 'puppeteer-core';
+
+const token = process.env.OBSCURA_CDP_TOKEN;
+const browser = await puppeteer.connect({
+  browserWSEndpoint: 'ws://127.0.0.1:9222',
+  headers: token ? { Authorization: `Bearer ${token}` } : {},
+});
+const page = await browser.newPage();
+const clients = new Set();
+let latest = null;
+let stopping = false;
+
+const html = `<!doctype html>
+<meta charset="utf-8"><title>Obscura live view</title>
+<style>body{margin:0;background:#111}img{max-width:100%}</style>
+<img id="frame" alt="Current page">
+<script>
+const image = document.getElementById('frame');
+const events = new EventSource('/events');
+events.onmessage = event => {
+  image.src = 'data:image/jpeg;base64,' + event.data;
+};
+</script>`;
+
+const server = http.createServer((req, res) => {
+  if (req.url !== '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+  });
+  if (latest) res.write(`data:${latest}\n\n`);
+  clients.add(res);
+  res.on('close', () => clients.delete(res));
+});
+server.listen(8080, '127.0.0.1');
+
+async function capture() {
+  try {
+    latest = await page.screenshot({ type: 'jpeg', quality: 70, encoding: 'base64' });
+    for (const client of clients) client.write(`data:${latest}\n\n`);
+  } catch (error) {
+    if (!stopping) console.error('Capture failed:', error.message);
+  }
+  if (!stopping) setTimeout(capture, 500);
+}
+
+process.once('SIGINT', async () => {
+  stopping = true;
+  for (const client of clients) client.end();
+  server.close();
+  await browser.disconnect();
+});
+
+await page.goto('https://example.com');
+capture();
+// 在此继续使用同一个 `page` 对象执行自动化。
+```
+
+运行它，然后打开 http://127.0.0.1:8080：
+
+```bash
+node watch.mjs
+```
+
+HTTP 监听器只绑定到回环地址。如果 CDP 服务器需要令牌，请在运行脚本前导出相同的 `OBSCURA_CDP_TOKEN`。
+
+## 其他捕获方式
+
+Playwright 可以使用同样的模式，配合其已有的 `page.screenshot()`；在把返回的缓冲区发给查看器之前，先把它转换为 base64。
+
+如需 CDP 录屏，可从现有的客户端连接创建额外的会话。处理 `Page.screencastFrame`，用 `Page.screencastFrameAck` 确认每一帧，并用 `Page.stopScreencast` 停止。参见 [Puppeteer](/guides/puppeteer/#screencasting) 和 [Playwright](/guides/playwright/#screencasting) 示例。帧在页面发生变化时发出，而不是以固定帧率发出。
+
+MCP 提供 `browser_screenshot` 用于单次捕获。它不会暴露供单独查看器附加的 CDP 端点。
+
+## 验证查看器
+
+1. 运行 `watch.mjs` 并打开本地查看器。
+2. 使用脚本的 `page` 对象进行导航或滚动。查看器应在下一次成功捕获后更新。
+3. 关闭并重新打开查看器标签页。它应收到最近的一帧。

@@ -1,0 +1,93 @@
+---
+title: "安装"
+description: "在 Linux、macOS、Windows、Arch Linux 和 Docker 上安装 Obscura，并了解压缩包内容与快速验证方法。"
+---
+
+## Linux x86_64
+
+```bash
+curl -LO https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-x86_64-linux.tar.gz
+tar xzf obscura-x86_64-linux.tar.gz
+./obscura --version
+```
+
+## Linux ARM64
+
+```bash
+curl -LO https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-aarch64-linux.tar.gz
+tar xzf obscura-aarch64-linux.tar.gz
+./obscura --version
+```
+
+Linux 构建以 Ubuntu 22.04 为目标，需要 glibc 2.35+。
+
+如需可选启用的 WebGL 1，请使用单独的 `obscura-x86_64-linux-webgl-preview.tar.gz` 压缩包。它包含图形辅助程序和运行时库，需要 `bubblewrap` 以及非特权 user namespaces。标准压缩包不包含 WebGL。
+
+## macOS Apple Silicon
+
+```bash
+curl -LO https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-aarch64-macos.tar.gz
+tar xzf obscura-aarch64-macos.tar.gz
+./obscura --version
+```
+
+## macOS Intel
+
+```bash
+curl -LO https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-x86_64-macos.tar.gz
+tar xzf obscura-x86_64-macos.tar.gz
+./obscura --version
+```
+
+## Windows
+
+从 [Releases](https://github.com/h4ckf0r0day/obscura/releases) 下载 `.zip`，解压后运行 `obscura.exe --version`。
+
+## Arch Linux (AUR)
+
+```bash
+yay -S obscura-browser
+```
+
+## Docker
+
+```bash
+export OBSCURA_CDP_TOKEN="$(openssl rand -hex 32)"
+docker run -d --name obscura -p 127.0.0.1:9222:9222 \
+  -e OBSCURA_CDP_TOKEN \
+  h4ckf0r0day/obscura
+```
+
+镜像位于 [Docker Hub](https://hub.docker.com/r/h4ckf0r0day/obscura)。它基于 `distroless/cc:nonroot` 构建，运行时镜像中没有 shell 或包管理器，以 uid 65532 运行。注意上面的 `-p 127.0.0.1:...`：它只把端口发布到宿主机回环。挂载的 `--storage-dir` 必须可由 uid 65532 写入——参见[大规模生产环境运行](/guides/production-at-scale/#the-container-does-not-run-as-root)。
+
+该容器需要 `OBSCURA_CDP_TOKEN`，因为它绑定容器的所有网络接口。请在 CDP 客户端的 `Authorization: Bearer <token>` 请求头中发送该令牌。参见 [CDP 认证](/quickstart/connect-puppeteer-playwright/#authentication)。
+
+官方压缩包和 Docker 镜像都包含渲染引擎。从源码构建时必须传入 `--features render`；参见[从源码构建](/guides/build-from-source/)。
+
+## 从源码安装
+
+参见[从源码构建](/guides/build-from-source/)。
+
+## 压缩包内容
+
+- `obscura`：CLI 与 CDP 服务器。
+- `obscura-worker`：并行 `scrape` 命令的辅助程序。请将两者放在同一目录。
+
+压缩包后缀标明功能集：无后缀包含渲染，`-stealth` 包含渲染和隐身，`-no-render` 两者都不包含，`-no-render-stealth` 包含隐身但不含渲染。单独的 `-webgl-preview` 压缩包仅限 Linux x86-64。
+
+## 快速验证
+
+```bash
+./obscura fetch https://example.com --eval "document.title"
+./obscura fetch https://example.com --screenshot smoke.png
+```
+
+预期输出：`"Example Domain"`，随后在 `smoke.png` 生成一个非空 PNG。
+
+## 故障排查
+
+`cannot execute binary file`：架构不对。检查 `uname -m`。
+
+`GLIBC_2.35 not found`：发行版比 Ubuntu 22.04 更旧。请使用 Docker 或从源码构建。
+
+macOS Gatekeeper 警告：`xattr -d com.apple.quarantine ./obscura`。

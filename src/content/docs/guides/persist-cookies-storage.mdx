@@ -1,0 +1,105 @@
+---
+title: "持久化 Cookie 与存储"
+description: "用 --storage-dir 让 Cookie 与 localStorage 跨运行保留，了解配置文件布局、写入时机、安全注意事项以及 IndexedDB 与 Web Storage 的限制。"
+---
+
+`--storage-dir` 会持久化 cookie 和 `localStorage`，使它们能跨运行保留。
+
+## CLI
+
+```bash
+obscura fetch https://example.com --storage-dir ./obscura-data
+obscura fetch https://example.com --storage-dir ./obscura-data
+```
+
+第二次调用会以第一次留下的 cookie 和 `localStorage` 开始。
+
+## 服务器
+
+```bash
+obscura serve --storage-dir ./obscura-data
+```
+
+所有 CDP 会话都读写同一个目录。若需要隔离的配置文件，请用不同的 `--storage-dir` 路径运行多个 `obscura serve` 进程。
+
+对于 MCP，请把配置文件标志放在子命令之前：
+
+```bash
+obscura --storage-dir ./obscura-data mcp
+```
+
+MCP 服务器也接受 `OBSCURA_STORAGE_DIR`，并在退出时刷新配置文件。
+
+## 布局
+
+在 `./obscura-data` 内部：
+
+- `cookies.json`：采用稳定格式的 cookie jar，包含 `same_site`、`expires`、`http_only`、`secure`。
+- `localStorage/<origin>-<digest>.json`：每个 origin 一个文件，内容为 `{"origin": "...", "entries": [["key", "value"], ...]}`。digest 是 origin 的 FNV-1a 哈希，用于避免文件名清理导致的冲突。本实现按插入顺序保留条目。
+
+cookie jar 每个精确域名最多保留 180 个 cookie，总体最多保留 3,300 个。cookie 名称和值合计可用最多 4,096 字节；Domain 和 Path 属性各自最多可用 1,024 字节。装满时会驱逐最早存储的 cookie。这些限制在加载已保存的配置文件时同样适用。
+
+用 `jq` 检视其中一个文件：
+
+```bash
+jq '.entries' ./obscura-data/localStorage/*.json
+```
+
+格式是稳定的。用 `jq` 检视：
+
+```bash
+jq '.[] | select(.domain == "example.com")' ./obscura-data/cookies.json
+```
+
+## 保护配置文件隐私
+
+`cookies.json` 以明文保存活动会话令牌。对于需要登录的站点，cookie 值就是登录凭证，因此任何能读取该文件的人都可以冒充你操作。请把配置文件目录当作凭据存储来对待：让它远离版本控制、对外共享的备份以及容器镜像。
+
+在 unix 上，由 Obscura 创建用于保存数据的目录是仅属主可访问的（0700），`cookies.json` 以 0600 模式写入。已存在的目录会保留其模式。在 Windows 上，新目录会继承父目录的权限，所以请把配置文件放在只有你的用户能读取的位置，例如你的主文件夹。
+
+如果 cookie 无法保存（例如目录无法创建），Obscura 会记录一条错误日志，说明它们不会被持久化。`--quiet` 会关闭该日志，因此在持久化很重要时请检查 `cookies.json` 是否出现。
+
+## 状态何时写入
+
+- 每次导航完成后（CDP `Page.navigate`、MCP `browser_navigate`），且仅在确实发生变更时。
+- 进程正常退出时（Ctrl-C、SIGTERM）。
+- 通过 CDP 的 `Network.setCookie` 和 `Network.deleteCookies` 手动写入。
+
+`sessionStorage` 被刻意不写入磁盘。它属于单个标签页，标签页消失时就会被丢弃，与真实浏览器一致；但在进程内它确实能在导航和 CDP 目标切换中保留（[#678](https://github.com/h4ckf0r0day/obscura/issues/678)）。
+
+Web Storage 限制为每个 origin 5 MiB、每个后备存储 32 MiB，以及 256 个 origin。失败的配置文件写入和删除会保持待处理状态，留待之后的刷新。预算按 UTF-8 键/值字节计算，不含容器开销。包含未配对 UTF-16 单元或以 NUL 开头的字符串，在内部（包括在配置文件里）使用带 NUL 前缀的 JSON 字符串转义；JavaScript API 会无损解码它们。普通字符串按原样存储。编码后的字符串会占用更多字节预算。共享上下文的刷新与存储变更会串行化。若需要独立的浏览器进程，请使用各自的配置文件目录；这不是一个跨进程数据库。不透明 origin 的文档无法访问这两个存储中的任何一个。
+
+本次变更未实现自动的跨文档 `storage` 事件。
+
+## IndexedDB
+
+IndexedDB 数据存放于内存中，由同一浏览器上下文和 origin 下的页面共享。它能在导航中保留，但不能跨进程重启保留。隐身上下文不共享它。`--storage-dir` 不会持久化 IndexedDB。
+
+事务会暂存记录变更，并在完成时原子地发布；中止也会回滚 schema 变更和生成的键。值使用结构化序列化，包括类型化键、循环图、文件和对称加密密钥。对只读事务的写入以及无法克隆的值会失败，而不是报告成功。升级会通知现有连接并等待它们关闭。
+
+上下文对已提交记录、schema 和待处理写入有 64 MiB 的预算，其中包含序列化值和记录开销。单个序列化值限制为 16 MiB，编码后的键限制为 64 KiB。配额失败会中止未处理的写事务，使其已提交记录保持不变。
+
+这不是完整的 IndexedDB 符合性实现。事务目前按数据库串行化，包括只读事务；索引查询和游标步进是扫描记录，而不是使用原生索引。存储/index 重命名、`continuePrimaryKey()`、较新的批量读取选项字典以及磁盘持久性都未实现。包含未配对 UTF-16 单元的数据库和 schema 名称不受支持。这些限制不会改变 cookie 或 Web Storage 的行为。
+
+## 登录一次，多次抓取
+
+```bash
+obscura serve --storage-dir ./session-1
+```
+
+通过 Puppeteer 或 Playwright 走一次登录流程。停止服务器。之后针对同一个 `--storage-dir` 的运行会以已登录状态开始。
+
+## 多个身份
+
+```bash
+obscura serve --port 9222 --storage-dir ./identity-a
+obscura serve --port 9223 --storage-dir ./identity-b
+```
+
+要把每个存储目录与它自己的代理、浏览器配置文件和时区配对，请将它们保存为命名身份，并用 `--identity <NAME>` 运行。参见 [CLI 参考中的 identity 命令](/reference/cli/#obscura-identity)。
+
+## 清除状态
+
+```bash
+rm -rf ./obscura-data
+```

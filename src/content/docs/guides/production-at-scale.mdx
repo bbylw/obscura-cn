@@ -1,0 +1,199 @@
+---
+title: "大规模生产环境运行"
+description: "在生产环境中大规模运行 Obscura 的完整指南：Docker 与 systemd 部署、多 worker 扩展、V8 堆调优、并行抓取、资源限制、反向代理、认证、MCP HTTP 传输、可观测性与超时配置。"
+---
+
+## Docker
+
+```bash
+# 容器以 uid 65532 运行，因此挂载的存储目录必须对它可写。
+# 否则 cookie jar 会静默地无法持久化。
+sudo install -d -o 65532 -g 65532 /srv/obscura/data
+
+export OBSCURA_CDP_TOKEN="$(openssl rand -hex 32)"
+docker run -d \
+  --name obscura \
+  --restart unless-stopped \
+  -p 127.0.0.1:9222:9222 \
+  -e OBSCURA_CDP_TOKEN \
+  -v /srv/obscura/data:/data \
+  h4ckf0r0day/obscura \
+  serve --host 0.0.0.0 --storage-dir /data
+```
+
+该镜像默认运行 `obscura serve`。可以在镜像名之后追加参数来覆盖默认命令。
+
+### 容器不以 root 身份运行 {#the-container-does-not-run-as-root}
+
+该镜像基于 `gcr.io/distroless/cc-debian12:nonroot` 构建，并以 uid/gid **65532** 运行。Obscura 通过 V8 在进程内执行不受信任的页面 JavaScript，因此一个 V8 漏洞的利用将获得该进程的权限——没有理由让这些权限属于 root。
+
+存储与权限：
+
+- **挂载的 `--storage-dir` 必须对 uid 65532 可写**，如上所示。这是唯一一处会悄无声息地失败、而不是大声报错的地方。已验证：当存储目录不可写时，Obscura 会完成运行、以 `0` 退出，并且不打印任何警告——cookie jar 只是永远不会持久化。请在首次运行后检查 `{storage-dir}/cookies.json` 是否存在，而不是假定它存在。
+- **镜像中没有任何东西需要特权操作。** 它绑定一个非特权端口、读取 CA 证书包，并且只写入存储目录和一个临时目录。已在非 root 镜像中验证：HTTPS 抓取成功，说明 CA 证书包可读，且可写的存储目录会被填充。
+
+### 为什么容器内的绑定地址是 `0.0.0.0`
+
+绑定到容器回环地址后通过 `-p` 是无法访问的，因此要让发布的端口真正可用，必须使用 `--host 0.0.0.0`。请发布到**宿主机回环**（如上文的 `-p 127.0.0.1:9222:9222`），而不是 `-p 9222:9222`：后者会在每一个宿主机接口上暴露端口，而 Docker 的 iptables 规则会绕过大多数宿主机防火墙。
+
+容器绑定需要 `OBSCURA_CDP_TOKEN`。请将它作为 bearer token 从 CDP 客户端发送，并尽可能仍然把端口发布到宿主机回环。
+
+## Systemd
+
+如果服务账号不存在，请先创建：
+
+```bash
+sudo useradd --system --user-group --home-dir /var/lib/obscura --shell /usr/sbin/nologin obscura
+```
+
+将该单元保存为 `/etc/systemd/system/obscura.service`。`StateDirectory` 会创建 `/var/lib/obscura`，并以该服务账号作为其所有者：
+
+```ini
+[Unit]
+Description=Obscura headless browser
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/obscura serve --port 9222 --storage-dir /var/lib/obscura
+StateDirectory=obscura
+Restart=always
+RestartSec=5
+User=obscura
+Group=obscura
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now obscura
+sudo journalctl -fu obscura
+```
+
+## Worker
+
+`obscura serve --workers N` 在监听器之后运行 N 个 CDP 服务器 worker。
+
+```bash
+obscura serve --workers 4
+```
+
+每个 worker 接受多个 CDP 连接。请从一个较小的 worker 数量开始，并在你的工作负载下测量 CPU 和内存。每个连接始终留在接受它的那个 worker 上。`--max-connections` 默认为每个 worker 128；超出的连接会收到 HTTP 503。
+
+Worker 的内存在持续数天后可能会增长。可使用 `--worker-max-connections`、`--worker-max-rss`（MB，Linux）或 `--worker-max-age`（秒）来回收 worker。替代 worker 会先启动并接管所有新连接；旧 worker 完成其现存的连接后退出。`--worker-drain-timeout`（默认 120 秒）限制该等待时长，超过后剩余的连接会被关闭，因此请把它设置得高于你最长的会话时长。
+
+```bash
+obscura serve --workers 50 --worker-max-connections 500 --worker-max-rss 1500
+```
+
+## V8 堆
+
+在 64 位系统上，V8 老生代的上限是 4 GB。默认值请求 `--max-semi-space-size=4`，但当前 V8 的 `--optimize-for-size` 隐含设置会把实际的半空间上限覆盖为 1 MiB。可用以下方式覆盖老生代上限：
+
+```bash
+obscura --v8-flags "--max-old-space-size=2048" serve
+```
+
+你传入的 flag 会追加在默认值之后，因此这个老生代覆盖仍保留了内存调优。若要更改新生代上限，还需要传入 `--no-optimize-for-size`；否则 V8 的 flag 隐含设置会覆盖你的上限。关闭体积优化可以节省 GC 的 CPU 开销，但会提高峰值内存。在更改生产默认值之前，请对两者都做基准测试。
+
+## 并行抓取
+
+`obscura scrape` 会把 URL 列表分发到多个 worker 进程：
+
+```bash
+obscura scrape \
+  --concurrency 20 \
+  --format json \
+  --timeout 60 \
+  url1 url2 url3 ...
+```
+
+从标准输入读取 URL：
+
+```bash
+cat urls.txt | obscura scrape --concurrency 20 -
+```
+
+请让 `obscura-worker` 与 `obscura` 可执行文件位于同一目录下。
+
+## 资源限制
+
+使用 systemd 设置单进程内存上限：
+
+```ini
+[Service]
+MemoryMax=4G
+MemoryHigh=3G
+```
+
+使用 Docker 设置单容器限制：
+
+```bash
+docker run --memory=4g --cpus=2 ...
+```
+
+## 反向代理
+
+通过 nginx 或 caddy 以 TLS 暴露 Obscura：
+
+```nginx
+location /obscura/ {
+  proxy_pass http://127.0.0.1:9222/;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_read_timeout 86400;
+}
+```
+
+CDP 需要 WebSocket 升级和较长的读取超时。
+
+## 认证
+
+Obscura 要求每一个非回环的 CDP 绑定都必须提供 `OBSCURA_CDP_TOKEN`（至少 32 字节）。请在客户端的 `Authorization` 头中传递它。此外：
+
+- 绑定到 `127.0.0.1` 并要求通过 SSH 访问（默认）。
+- 把它放在强制施加额外认证边界的反向代理之后。
+- 使用 Docker 网络隔离。
+
+在没有上述任一措施的情况下，绝不要把 `0.0.0.0` 绑定到公网 IP 上。
+
+## MCP HTTP 传输
+
+`obscura mcp --http` 默认绑定 `127.0.0.1`。非回环绑定需要 bearer token。浏览器来源默认被拒绝；仅当基于浏览器的 MCP 客户端需要访问时才设置允许列表：
+
+```bash
+OBSCURA_MCP_TOKEN="$(openssl rand -hex 32)" \
+OBSCURA_MCP_ALLOWED_ORIGINS="https://app.example.com" \
+  obscura mcp --http --host 0.0.0.0 --port 3000
+```
+
+请求体与请求头、批处理大小、挂起请求和连接数都有上限。即使启用了认证，也请让该服务保持在内网中。参见[使用 MCP 服务器](/guides/mcp-server/)。
+
+## 可观测性
+
+```bash
+obscura serve --verbose
+RUST_LOG=obscura=debug obscura serve
+```
+
+除非 `RUST_LOG` 提供了过滤器，否则 `--verbose` 会选择 debug 级别日志。默认过滤器为 `warn`。日志输出到 stderr。
+
+## 可靠性与超时
+
+V8 watchdog 会终止超出其执行预算的脚本。DOM 操作会捕获 panic，DOM 树会拒绝循环变更。导航和脚本发起的网络请求各自有独立的超时。这些控制措施并不能阻止所有原生崩溃或资源耗尽故障；对于长时间运行的部署，请使用 worker 回收和进程内存限制。
+
+用环境变量调整这些边界（参见[环境变量](/reference/environment-variables/)）：
+
+```bash
+OBSCURA_NAV_TIMEOUT_MS=60000 \
+OBSCURA_SCRIPT_DEADLINE_MS=45000 \
+OBSCURA_MODULE_BUDGET_MS=10000 \
+OBSCURA_CDP_COMMAND_TIMEOUT_MS=70000 \
+OBSCURA_FETCH_TIMEOUT_MS=20000 \
+  obscura serve
+```
+
+`OBSCURA_NAV_TIMEOUT_MS` 是单次导航的上限（默认 30000）。`OBSCURA_SCRIPT_DEADLINE_MS` 限制整个脚本阶段（默认 30000），而 `OBSCURA_MODULE_BUDGET_MS` 限制每个增强模块的依赖图加载与求值（默认 3000；未挂载的 SPA 壳会使用完整的脚本截止时间）。`OBSCURA_CDP_COMMAND_TIMEOUT_MS` 是每条 CDP 命令外层的 V8 截止时间（默认 60000，`0` 表示禁用），因此请让它高于导航上限。`OBSCURA_FETCH_TIMEOUT_MS` 限制脚本发起的 fetch/XHR 以及模块网络请求（默认 30000）。

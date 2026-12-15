@@ -1,0 +1,159 @@
+---
+title: "连接 Puppeteer 或 Playwright"
+description: "通过 CDP 端点将 Puppeteer 或 Playwright 连接到 Obscura，并了解认证、waitUntil、支持的方法与当前限制。"
+---
+
+示例使用 Node.js ES 模块。请将脚本保存为 `.mjs` 扩展名。
+
+Obscura 通过 WebSocket 使用 Chrome DevTools Protocol。Puppeteer 和 Playwright 可以连接到它的 CDP 端点，以下工作流均受支持。
+
+## 启动服务器
+
+```bash
+obscura serve --port 9222
+```
+
+```
+obscura listening on ws://127.0.0.1:9222
+```
+
+对于需要 WebGL 1 的页面，请使用单独的 Linux 预览压缩包及其环境变量启动 `serve`。下面的客户端连接代码无需改动。
+
+## Puppeteer
+
+```bash
+npm install puppeteer-core
+```
+
+```js
+import puppeteer from 'puppeteer-core';
+
+const browser = await puppeteer.connect({
+  browserWSEndpoint: 'ws://127.0.0.1:9222',
+});
+
+const page = await browser.newPage();
+await page.goto('https://example.com');
+console.log(await page.title()); // "Example Domain"
+
+await browser.disconnect();
+```
+
+请使用 `puppeteer-core`，而不是 `puppeteer`。`puppeteer` 包会附带下载 Chrome。
+
+## Playwright
+
+```bash
+npm install playwright
+```
+
+```js
+import { chromium } from 'playwright';
+
+const browser = await chromium.connectOverCDP('ws://127.0.0.1:9222');
+const context = browser.contexts()[0] || await browser.newContext();
+const page = await context.newPage();
+
+await page.goto('https://example.com');
+console.log(await page.title());
+
+await browser.close();
+```
+
+请使用 `connectOverCDP`，而不是 `connect`。Playwright 的 `connect` 使用 Playwright 自有协议，Obscura 并未实现该协议。
+
+## 认证 {#authentication}
+
+非回环地址的服务器绑定需要至少 32 字节的 `OBSCURA_CDP_TOKEN`。在客户端连接头中传入同一个令牌：
+
+```js
+// Puppeteer
+const browser = await puppeteer.connect({
+  browserWSEndpoint: 'ws://127.0.0.1:9222',
+  headers: { Authorization: `Bearer ${process.env.OBSCURA_CDP_TOKEN}` },
+});
+```
+
+```js
+// Playwright
+const browser = await chromium.connectOverCDP(
+  'ws://127.0.0.1:9222',
+  { headers: { Authorization: `Bearer ${process.env.OBSCURA_CDP_TOKEN}` } },
+);
+```
+
+## `waitUntil`
+
+Puppeteer 和 Playwright 默认使用 `load`。需要时请显式设置：
+
+```js
+await page.goto('https://example.com', { waitUntil: 'load' });
+```
+
+| 取值 | 何时返回 |
+| --- | --- |
+| `domcontentloaded` | HTML 解析完成且阻塞脚本已执行；图片可能仍在加载 |
+| `load` | 所有子资源完成（默认） |
+| `networkidle2` | 500ms 内活动网络连接 ≤2 个 |
+| `networkidle0` | 500ms 内活动网络连接为 0 个 |
+
+该表格使用 Puppeteer 的命名。Playwright 用 `networkidle` 表示零活动连接，并且还接受 `commit`。原始 CDP `Page.navigate` 在省略 `waitUntil` 参数时使用 Obscura 的 `domcontentloaded` 默认值；客户端库会根据自身选项等待生命周期事件。
+
+## 已支持
+
+- `page.goto`, `page.reload`, `page.goBack`, `page.goForward`
+- `page.evaluate`, `page.evaluateHandle`
+- `page.click`, `page.type`, `page.fill`, `page.focus`
+- `page.waitForSelector`, `page.waitForFunction`, `page.waitForNavigation`
+- `page.cookies`, `page.setCookie`, `context.cookies`
+- `page.setRequestInterception`，阻止 / 修改
+- `page.exposeFunction`
+- `page.content`, `page.title`, `page.url`
+- `page.screenshot`，用于视口、裁剪和整页捕获
+- `page.pdf`，用于光栅化的打印输出
+- 原始 CDP `Page.startScreencast`，带帧确认（Puppeteer 中用 `page.createCDPSession()`；Playwright 中用 `context.newCDPSession(page)`）
+
+browser-use 之类的 DOM 智能体框架也能连接：Obscura 为此实现了 `DOMSnapshot.captureSnapshot` 和 `Target.targetInfoChanged` 用于感知，以及 `DOM.focus`，使获得焦点的字段能接收 `Input.dispatchKeyEvent` 按键。
+
+`Runtime.evaluate` 在所处执行上下文的全局作用域中运行脚本，而不调用页面的 `eval`。全局词法绑定在该上下文的后续求值中依然存在；导航会创建全新的上下文。
+
+## 捕获示例
+
+```js
+await page.setViewport({ width: 1440, height: 1000 });
+await page.screenshot({ path: 'viewport.png' });
+await page.screenshot({ path: 'full-page.png', fullPage: true });
+await page.pdf({ path: 'page.pdf', format: 'A4', printBackground: true });
+```
+
+渲染功能包含在官方二进制文件中，源码构建则需要 `--features render`。针对具体客户端的指南涵盖了滚动、原始 CDP 屏幕录制以及当前输出限制。
+
+## 原始 CDP 节点查询
+
+Playwright 的 `Frame.frameElement()` 使用 `DOM.getFrameOwner` 查找承载活动子框架的元素。`DOM.resolveNode` 会在所有者文档中解析返回的后端节点 ID，嵌套框架亦如此。只有当会话能通过其请求的顶层光 DOM 发布所有者时，`DOM.getFrameOwner` 才会包含前端 `nodeId`。
+
+启用渲染后，`Input.dispatchMouseEvent` 接收顶层视口坐标，并将可信的鼠标和滚轮事件路由到命中的框架，包括嵌套的跨源框架。事件坐标相对于接收框架本地。这不会改变 `document.elementFromPoint()`，也不会让页面脚本访问跨源文档。
+
+`DOM.getAttributes`、`DOM.requestNode`、`DOM.requestChildNodes` 和 `DOM.getNodeForLocation` 支持顶层光 DOM。在发布前端节点 ID 之前，请先用 `DOM.getDocument` 请求文档。祖先节点和请求的子节点通过会话作用域的 `DOM.setChildNodes` 事件到达；导航会清空节点缓存并发出 `DOM.documentUpdated`。
+
+实时变更事件尚未实现。请再次请求文档，以发布已发布父节点新插入的子节点。`requestChildNodes` 在普通光 DOM 子树上接受 `pierce: true`，但会拒绝需要框架或 shadow tree 遍历的请求。不支持脱开节点的发布，也不支持 `ignorePointerEventsNone: true` 命中测试。剩余工作跟踪于 [#1291](https://github.com/h4ckf0r0day/obscura/issues/1291)。
+
+## 元素可见性查询
+
+渲染构建使用渲染后的扁平树实现 `element.checkVisibility()`。已脱离的元素、`display: none` 子树、`display: contents` 元素、折叠的 details 内容以及未分配的 light-DOM 子元素没有可见的盒子。零尺寸盒子不会被自动排除。查询使用元素所属的文档，包括 iframe 文档。
+
+`opacityProperty` / `checkOpacity` 和 `visibilityProperty` / `checkVisibilityCSS` 选项会启用相应的 CSS 检查。在未启用渲染时，仅检查内联样式。CSS 的 `content-visibility: hidden` 和 `content-visibility: auto` 跳过未实现，包括 `contentVisibilityAuto` 选项。列表框的 option/optgroup 盒子也不会渲染，因此其可见性查询目前返回 `false`，即使 Chromium 返回 `true`。
+
+原生表格行和分区可以通过显式的 `display: table-row`、`table-row-group`、`table-header-group` 和 `table-footer-group` 声明来显示。带有显式行/组的 CSS 创建表格共享列轨道，并暴露行和组的几何信息。混合内容的完整匿名表格修复尚未实现；不受支持的 CSS 表格结构会保留普通盒布局，而不是丢弃其中的非表格子元素。
+
+## 响应体
+
+`Network.getResponseBody` 会按其字符集和字节顺序标记解码可识别的文本 MIME 类型。二进制、无类型或无法解码的响应体使用 Base64。`Fetch.takeResponseBodyAsStream` 传输原始响应字节，包括旧式文本编码。
+
+对于 Rust 调用方，`Page::get_response_body` 保留原始字节；`Page::get_response_body_for_cdp` 返回解码后的 CDP 呈现形式。
+
+## 当前限制
+
+- 同一 CDP 连接上的页面会串行执行 JavaScript 工作。不同连接在不同线程上执行。
+- PDF 输出是光栅化的；文本不可选中，且带标签 PDF、页眉/页脚、大纲和完整 CSS 分页媒体均未实现。
+- 相对于 Chromium，service worker、原生媒体播放、部分 Web API 以及长尾 CSS 或合成器效果仍不完整。

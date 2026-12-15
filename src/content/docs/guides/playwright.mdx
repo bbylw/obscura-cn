@@ -1,0 +1,204 @@
+---
+title: "与 Playwright 一起使用"
+description: "通过 chromium.connectOverCDP 连接 obscura serve，涵盖导航、求值、定位器、请求拦截、堆内存测量、时间线以及当前功能限制。"
+---
+
+示例使用 Node.js ES 模块。请将脚本保存为 `.mjs` 扩展名。
+
+## 准备工作
+
+```bash
+obscura serve --port 9222
+npm install playwright
+```
+
+WebGL 1 需要单独的 Linux 预览归档包，并在启动 `serve` 之前设置需主动启用的环境变量。
+
+## 连接
+
+```js
+import { chromium } from 'playwright';
+
+const browser = await chromium.connectOverCDP('ws://127.0.0.1:9222');
+const context = browser.contexts()[0] || await browser.newContext();
+const page = await context.newPage();
+```
+
+请使用 `connectOverCDP`，而不是 `connect`。Playwright 的 `connect` 使用 Playwright 自己的协议。
+
+## 导航
+
+```js
+await page.goto('https://example.com');
+await page.goto('https://example.com', { waitUntil: 'load' });
+await page.goto('https://example.com', { waitUntil: 'networkidle' });
+```
+
+默认是 `load`。其他取值包括 `domcontentloaded`、`networkidle` 和 `commit`。
+
+导航到 `text/plain`、`text/markdown` 或 `text/x-markdown` 响应时，会把字面标记作为文本保留，而不是按 HTML 解析。`document.contentType` 上报不带参数的响应 MIME 类型。
+
+## 求值
+
+```js
+const title = await page.evaluate(() => document.title);
+
+const items = await page.$$eval('.item', els => els.map(el => ({
+  text: el.textContent,
+  href: el.querySelector('a')?.href,
+})));
+```
+
+## SVG 元素接口
+
+通过 `document.createElementNS` 创建的 SVG 节点，或从 SVG 标记解析出来的节点，会暴露其对应的接口，例如 `SVGImageElement` 和 `SVGUseElement`，其原型链来源于 [SVG IDL](https://svgwg.org/svg2-draft/idl.html) 和 [Filter Effects IDL](https://www.w3.org/TR/filter-effects-1/#svg-interfaces)。这支持页面脚本中的接口检查；但并不意味着支持每一个 SVG 属性、方法或渲染特性。
+
+## 交互
+
+```js
+await page.click('#login-button');
+await page.fill('#username', 'alice');
+await page.fill('#password', 'secret');
+
+await page.waitForSelector('#dashboard');
+await page.waitForFunction(() => window.appReady === true);
+```
+
+## 定位器
+
+```js
+await page.locator('button.submit').click();
+await page.getByRole('button', { name: 'Submit' }).click();
+await page.getByLabel('Email').fill('alice@example.com');
+```
+
+## Cookie
+
+```js
+await context.addCookies([{
+  name: 'session',
+  value: 'abc123',
+  domain: 'example.com',
+  path: '/',
+}]);
+
+const cookies = await context.cookies();
+```
+
+## 拦截请求
+
+```js
+await page.route('**/*', route => {
+  if (route.request().resourceType() === 'image') {
+    route.abort();
+  } else {
+    route.continue();
+  }
+});
+```
+
+## JavaScript 堆测量
+
+```js
+const client = await context.newCDPSession(page);
+await client.send('HeapProfiler.collectGarbage'); // 可选的显式回收。
+const heap = await client.send('Runtime.getHeapUsage');
+console.log(heap.usedSize, heap.totalSize, heap.backingStorageSize);
+await client.detach();
+```
+
+这些是原生 V8 isolate 的字节计数，而不是进程内存。读取它们不会运行页面任务，也不会强制触发回收。`embedderHeapUsedSize` 为零，因为 Obscura 的 Rust DOM 不是由 V8 管理的 cppgc 堆；Rust 分配和渲染器内存不计入其中。
+
+## 应用计时
+
+页面脚本可以记录 `performance.mark()` 和 `performance.measure()` 条目，通过时间线 getter 获取它们，并通过 `PerformanceObserver` 观察它们，包括缓冲投递。measure 选项接受命名标记或数值时间戳；`detail` 会进行结构化克隆。
+
+`PerformanceObserver.supportedEntryTypes` 只上报 `mark` 和 `measure`。导航、资源、绘制和长任务条目不会被发出。User Timing 条目会一直保留，直到被清除或执行环境被销毁；持续记录计时的应用应该调用 `clearMarks()` 和 `clearMeasures()`。
+
+旧版 `performance.timing` 会记录主文档的导航开始、fetch 开始、响应完成以及 DOM/load 里程碑。事件结束值在其处理函数执行完毕前保持为零。这些只读的整数纪元时间戳使用原生单调时钟，并与 `performance.timeOrigin` 共享同一真实原点；它们在运行时挂起后仍然保留，不会被合成事件或 `document.open()`/`close()` 替换。命名的 User Timing measure 可以使用这些里程碑。
+
+传输响应完成在缓冲的 fetch 返回时被观察到。DNS、连接、TLS、首字节、重定向以及前一文档卸载的计时仍然不可用，而不是被伪造出来。子执行环境会记录自己的 DOM 和 load 里程碑，但尚未接收到 fetch 的开始/完成元数据。
+
+这是部分旧版计时支持，并不符合 Navigation Timing 规范。
+
+## 多个页面
+
+```js
+const page1 = await context.newPage();
+const page2 = await context.newPage();
+
+await Promise.all([
+  page1.goto('https://a.example.com'),
+  page2.goto('https://b.example.com'),
+]);
+```
+
+同一条 CDP 连接上的页面会串行执行 JavaScript 工作。不同的 CDP 连接运行在不同线程上，可以并行执行。
+
+## 截图、滚动与 PDF
+
+```js
+await page.setViewportSize({ width: 1440, height: 1000 });
+await page.screenshot({ path: 'viewport.png' });
+
+await page.evaluate(() => window.scrollTo(0, 1200));
+await page.screenshot({ path: 'scrolled.png' });
+
+await page.screenshot({ path: 'full-page.png', fullPage: true });
+await page.pdf({ path: 'page.pdf', format: 'A4', printBackground: true });
+```
+
+普通截图捕获的是当前实时视口和滚动位置；`fullPage: true` 捕获整个文档空间。PDF 输出基于光栅化。
+
+## 录屏 {#screencasting}
+
+Playwright 不会把 CDP 录屏暴露为页面方法。请为页面附加一个原生 CDP 会话，确认接收每一帧，并在完成后分离该会话：
+
+```js
+const client = await context.newCDPSession(page);
+
+client.on('Page.screencastFrame', async ({ data, sessionId }) => {
+  const jpeg = Buffer.from(data, 'base64');
+  // 在此消费或转发 `jpeg`。
+  await client.send('Page.screencastFrameAck', { sessionId });
+});
+
+await client.send('Page.startScreencast', {
+  format: 'jpeg',
+  quality: 80,
+  maxWidth: 1280,
+  maxHeight: 720,
+});
+
+// ...导航、滚动并交互...
+
+await client.send('Page.stopScreencast');
+await client.detach();
+```
+
+帧是基于活动驱动的页面捕获，而不是固定帧率的桌面视频。
+
+## 断开连接
+
+```js
+await browser.close();  // 关闭 CDP 连接，让 obscura serve 继续运行
+```
+
+## Fetch 取消
+
+页面的 `fetch()` 会遵循直接传入或从 `Request` 继承的 `AbortSignal`。预先中止的调用会以该 signal 的原因拒绝，而不发送请求。中止一个进行中的 fetch 会取消原生传输工作，包括待处理的响应体，并释放页面的网络就绪计数器。已取消的请求会报告 `Network.loadingFailed`，而不是成功的 `Network.loadingFinished`；Rust 网络事件会为失败的请求暴露 `error_text`。显式设置 `signal: null` 会覆盖继承的 signal。
+
+中止还会让一个已完全缓冲但尚未读取的响应体进入错误状态。已排空或已取消的响应体保持关闭。`Request` 及其克隆会暴露各自不同的跟随 signal；依赖方 signal 会在父级 abort 事件之前被标记为已中止，随后再收到自己的事件。取消使用内部的 abort 算法，而不是可覆盖的公开事件方法。依赖链接和内部响应体观察者使用弱引用；带有存活 abort 监听器的 signal 仍可被访问到。
+
+被拦截响应的克隆即使响应体已完全缓冲、且没有原生传输资源，也会遵循取消。浏览器生成的 abort 事件是受信任的；派发由作者创建的事件不会中止 fetch。
+
+响应体仍然是有大小上限、按单块缓冲的。取消并不会引入增量网络流式传输或背压支持。`Response.clone()` 目前共享缓冲的字节，而不是字节流的分叉。当最后一块在父级较早的 abort 监听器中被消费时，关闭/错误的时序可能会有所不同，因为那发生在依赖方中止步骤执行之前。
+
+## 当前限制
+
+- 原生多部分文件表单提交可用于顶层导航。来自框架或提交到命名框架的提交当前会抛出 `NotSupportedError`，以避免文件字节进入父页面 JavaScript。
+- `document.queryCommandSupported()` 会把编辑命令报告为不支持。`execCommand()` 不会执行剪贴板或富文本编辑操作。该能力检测让编辑器库得以初始化；但并不等于完整的编辑器交互支持。
+- 需要桌面捕获的 Playwright `page.video()` 和 tracing 产物尚未实现。请对页面帧使用上面的原生 CDP 流程。
+- `BrowserContext` 的存储状态保存/恢复仍然有限；请按[持久化 Cookie 与存储](/guides/persist-cookies-storage/)中所述，在 `obscura serve` 上使用 `--storage-dir`。
+- 相对于 Chromium，Service Worker、原生媒体、部分 Web API、长尾 CSS 以及合成器行为仍不完整。
+- PDF 文本不可选择/搜索，带标签的 PDF 尚不可用。

@@ -1,0 +1,176 @@
+---
+title: "使用 MCP 服务器"
+description: "把 obscura 作为 Model Context Protocol 服务器运行，向 Claude Desktop、Claude Code 等客户端暴露浏览器工具，并了解传输方式、安全防护与全部可用工具。"
+---
+
+`obscura mcp` 把 Obscura 暴露为一个 Model Context Protocol 服务器，从而让支持 MCP 的客户端（Claude Desktop、Claude Code 等）可以驱动它。
+
+启用了渲染的构建可以加载额外的字体，用于截图和 PDF 输出：
+
+```bash
+obscura mcp --font-dir /path/to/fonts
+```
+
+重复传入 `--font-dir` 可以加载多个目录。它会在渲染前一次性递归加载 TTF、TTC、OTF 和 OTC 文件，使用与 `obscura serve` 相同的显式启用字体数据库。系统字体不会被自动扫描。无效的目录会在启动时报错，无渲染构建会拒绝非空的字体目录选项。该选项在 stdio 和 HTTP 两种传输方式下都有效。
+
+## 运行
+
+Stdio（默认方式，用于直接集成到客户端）：
+
+```bash
+obscura mcp
+```
+
+如果智能体需要更精简的工具列表，可以使用 `obscura mcp --slim`。它只公布 navigate、snapshot、click、fill、evaluate、wait、markdown 和 close，在渲染构建中还会加上 screenshot。其他工具仍然可以通过名称调用，所以这个标志只是减少了工具 schema 占用的上下文，而不是限制访问权限。它在 stdio 和 HTTP 下都有效；默认工具列表保持不变。
+
+HTTP（用于远程或共享使用）：
+
+```bash
+obscura mcp --http --port 3000
+```
+
+HTTP 传输默认绑定 `127.0.0.1`。要为容器或 sidecar 部署绑定所有接口，可使用 `--host`：
+
+```bash
+OBSCURA_MCP_TOKEN="$(openssl rand -hex 32)" \
+  obscura mcp --http --host 0.0.0.0 --port 3000
+```
+
+同时启用隐身模式和代理：
+
+```bash
+obscura mcp --stealth --proxy http://proxy.example.com:8080
+```
+
+## 安全
+
+HTTP 传输暴露的是一个具有特权的浏览器会话。它的防护措施包括：
+
+- **Bearer 认证。** 设置 `OBSCURA_MCP_TOKEN` 并在 `Authorization: Bearer ...` 头中发送。如果没有至少 32 字节的令牌，非回环地址的绑定会被拒绝。
+- **Origin 允许列表。** 来自浏览器的请求默认被拒绝。设置 `OBSCURA_MCP_ALLOWED_ORIGINS` 可以允许特定的浏览器 origin。原生客户端不发送 `Origin`，因此不受影响。
+- **资源上限。** 请求体、请求头、JSON-RPC 批次、待处理任务和活动连接都有上限。
+
+```bash
+OBSCURA_MCP_TOKEN="$(openssl rand -hex 32)" \
+OBSCURA_MCP_ALLOWED_ORIGINS="https://app.example.com" \
+  obscura mcp --http --host 0.0.0.0
+```
+
+## 提供的工具 {#tools-exposed}
+
+服务器维持一个实时浏览器会话，因此工具针对的是当前页面，而不是每次调用都传入一个 URL。先导航，再读取或操作。
+
+在 stdio 和 HTTP 两种传输方式下，活动页面在两次工具调用之间都会继续运行定时器和网络回调。任务推进是唤醒驱动的，页面空闲时就会挂起；未来的定时器不会阻塞传入的 MCP 请求。
+
+导航与生命周期：
+
+- `browser_navigate`、`browser_back`、`browser_forward`、`browser_reload`、`browser_close`
+
+读取页面：
+
+- `browser_snapshot`：当前 URL、标题、可操作元素的引用、控件状态以及可见的正文文本。引用可以直接传给交互工具，无需单独调用一次列表。名称使用与 CDP 相同的原生无障碍逻辑，包括关联标签和 ARIA 名称优先级。`max_chars` 默认为 4000，先由全部控件描述共用，然后才是正文文本。省略标记在预算之外额外添加。URL 和标题各自另外限制在 256 个字符以内；`max_chars: 0` 只返回该元数据。每个名称或值的描述最多预览 80 个字符，且不包含密码控件的值。
+- `browser_markdown`、`browser_links`、`browser_extract`：将页面转换为 markdown、链接列表或结构化内容。
+- `browser_interactive_elements`、`browser_detect_forms`：可操作元素和表单字段。
+
+快照和可交互元素列表会排除 HTML/ARIA 隐藏的内容；渲染构建还会应用计算后的 CSS 可见性。被某个可见控件显式引用的隐藏文本仍然可以提供其无障碍名称。这些是紧凑的浏览上下文，并不代表完整的无障碍符合性。
+
+- `browser_get_attribute`、`browser_count`、`browser_search`：读取属性、统计匹配数量、查找文本。
+
+交互：
+
+- `browser_click`、`browser_fill`、`browser_fill_form`、`browser_type`、`browser_press_key`、`browser_select_option`、`browser_scroll`
+
+等待并运行 JS：
+
+- `browser_wait_for`、`browser_wait_for_text`、`browser_wait_for_function`、`browser_evaluate`
+
+`browser_wait_for_function` 会轮询 `function` 中的 JavaScript 表达式，直到它为真值。`timeout` 默认为 30000 ms，`pollIntervalMs` 默认为 100 ms。
+
+`browser_evaluate` 接受 JavaScript 脚本，执行一次，并等待返回的 promise。`timeoutMs` 默认为 5000 ms，同时约束同步执行和 promise 的落定。异常、被拒绝的 promise 和超时都会返回 MCP 工具错误（`isError: true`）；而成功的 JavaScript `null` 或 `undefined` 结果仍以 `null` 文本返回。
+
+交互工具也会把执行失败报告为工具错误。内部的交互与提取脚本有 5 秒的执行与序列化截止时间。`browser_fill_form` 在任一字段失败时不会提交，并且会在回复之前完成已排队的提交导航。失败的交互可能留下了部分副作用；在决定是否重试之前，请重新获取一次快照。
+
+诊断：
+
+- `browser_network_requests`、`browser_console_messages`
+
+视觉输出（启用了渲染的构建）：
+
+- `browser_screenshot`：当前视口，作为一个 MCP `image/png` 内容块。
+- `browser_pdf`：当前页面，作为一个内嵌的 `application/pdf` 资源。
+
+`browser_screenshot` 接受可选的、以 CSS 像素为单位的正数 `width` 和 `height`，并强制执行有界的截图尺寸。`browser_pdf` 接受 `landscape`、`print_background`、`scale`、纸张宽度/高度，以及上、下、左、右页边距。纸张尺寸和页边距以英寸为单位。
+
+Cookie 与存储：
+
+- `browser_get_cookies`、`browser_set_cookie`、`browser_clear_cookies`、`browser_storage_state`、`browser_set_storage_state`
+
+存储状态导出包含所有已存储 origin 的 localStorage，以及活动标签页中所有已存储 origin 的 sessionStorage。恢复时会把提供的键合并到它们声明的 origin 中，并且可以在导航之前运行。被恢复的 sessionStorage 仅属于活动标签页，如有需要会创建一个默认标签页；localStorage 和 cookie 属于浏览器上下文。origin 必须是规范的 HTTP(S) origin，存储条目是 `[key, value]` 字符串对。无效输入会在变更之前被拒绝。配额失败会返回工具错误，并说明此前的写入可能已经被应用。Cookie 条目会经过浏览器现有的 cookie 校验。
+
+标签页：
+
+- `browser_tab_new`、`browser_tab_list`、`browser_tab_switch`、`browser_tab_close`
+
+切换标签页会保留 JavaScript 全局变量、事件监听器、frame 状态和待处理的 promise。每个打开的标签页都将其运行时保留在内存中，直到被关闭。自主任务进度目前归属于活动标签页；保留一个标签页并不保证在另一个标签页处于活动状态时后台工作会继续运行。
+
+元素引用在点击、表单填充以及不离开当前页面的滚动过程中都保持有效，因此多个动作可以共用一份列表。一次文档导航尝试或标签页切换会使所有引用失效，而框架重新渲染替换元素会让其引用变为过期。在任何一种情况之后，请重新获取快照或可交互元素列表。
+
+请把引用视为不透明令牌。每次新的快照或可交互元素列表都会让之前的令牌失效。引用指向原始的原生元素，而不是复制了其属性的替代元素或克隆；过期的引用会返回工具错误，而不是对另一个元素执行操作。
+
+MCP 只提供静态图像和 PDF 输出。它不流式传输视频帧；如需由活动驱动的屏幕录制，请使用 CDP 的 `Page.startScreencast`。
+
+## Web 搜索（可选）
+
+浏览器工具作用于智能体已经拥有 URL 的页面。要让它先自行查找页面，请在服务器的环境中设置 `OBSCURA_WEB_SEARCH=keenable`。这会添加一个 `web_search` 工具（`query`，可选 `limit`，默认 5，最大 50），每行返回一个 JSON 对象，包含 `title`、`url` 和 `snippet`。解压后超过 1 MiB 的响应会返回工具错误。
+
+如果未设置该变量，此工具不会出现在列表中。每次调用都会通过已配置的代理把查询发送到 Keenable 搜索 API（`api.keenable.ai`）。不需要账号。公共端点按 IP 限速；设置 `KEENABLE_API_KEY` 可以提高限额。
+
+```json
+{
+  "mcpServers": {
+    "obscura": {
+      "command": "/path/to/obscura",
+      "args": ["mcp"],
+      "env": { "OBSCURA_WEB_SEARCH": "keenable" }
+    }
+  }
+}
+```
+
+## Claude Desktop
+
+编辑 `~/Library/Application Support/Claude/claude_desktop_config.json`（macOS）或 `%APPDATA%\Claude\claude_desktop_config.json`（Windows）：
+
+```json
+{
+  "mcpServers": {
+    "obscura": {
+      "command": "/path/to/obscura",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+重启 Claude Desktop。Obscura 的工具就会出现在工具列表中。
+
+## Claude Code
+
+```bash
+claude mcp add obscura /path/to/obscura mcp
+```
+
+## 在配置中启用隐身模式
+
+```json
+{
+  "mcpServers": {
+    "obscura": {
+      "command": "/path/to/obscura",
+      "args": ["mcp", "--stealth"]
+    }
+  }
+}
+```
+
+本地和私有网络地址默认被阻止。CLI 和 stdio MCP 的导航错误会说明针对你自己本地服务已有的 `--allow-private-network` / `OBSCURA_ALLOW_PRIVATE_NETWORK=1` 选择启用方式。该提示并不授予访问权限，对已知的元数据端点和特殊地址段会省略，并且不会由 HTTP MCP 传输显示。

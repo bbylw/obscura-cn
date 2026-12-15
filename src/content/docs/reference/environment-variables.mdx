@@ -1,0 +1,297 @@
+---
+title: "环境变量"
+description: "Obscura 的运行时、资源限制、渲染、WebGL 预览、隐身与身份、MCP、日志、构建与 V8 相关环境变量参考。"
+---
+
+## 运行时
+
+### `OBSCURA_ALLOW_PRIVATE_NETWORK`
+
+允许抓取属于 SSRF 拒绝集合中的地址。默认关闭以阻止 SSRF。该拒绝集合只定义一次，位于 `is_forbidden_ip`（`crates/obscura-ssrf/src/lib.rs`）中，覆盖：
+
+| 类型 | 范围 |
+| --- | --- |
+| 回环与未指定地址 | `127.0.0.0/8`, `0.0.0.0/8`, `::1`, `::` |
+| 私有地址（RFC 1918） | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` |
+| 共享地址空间（RFC 6598，CGNAT） | `100.64.0.0/10`，其中包含 Tailscale 地址以及 `100.100.100.200` 云元数据端点 |
+| 链路本地 | `169.254.0.0/16`（包括 `169.254.169.254` 云元数据端点）、`fe80::/10` |
+| IPv6 唯一本地 | `fc00::/7` |
+| 组播与广播 | `224.0.0.0/4`, `255.255.255.255`, `ff00::/8` |
+| 文档与基准测试 | `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `198.18.0.0/15`, `2001:db8::/32`, `3fff::/20` |
+| 其他特殊用途 IPv4 | `192.0.0.0/24`（`192.0.0.9` 和 `192.0.0.10` 除外）、`192.88.99.0/24`, `240.0.0.0/4` |
+| 其他特殊用途 IPv6 | `100::/64`（仅丢弃）、`64:ff9b:1::/48`（本地使用 NAT64） |
+
+内嵌 IPv4 地址的 IPv6 地址会被解包，并按上表各行的规则检查其中的 IPv4 地址：IPv4-mapped（`::ffff:a.b.c.d`）、IPv4-compatible（`::a.b.c.d`）、NAT64（`64:ff9b::/96`）、6to4（`2002::/16`）以及 Teredo（`2001::/32`，服务器地址或客户端地址）。
+
+因此，Tailscale 或其他 CGNAT 地址上的目标与此类似地需要开启此设置，正如私有局域网地址上的目标一样。
+
+该防护在 DNS 解析时以及针对字面量主机时都会进行校验，因此即使某个公网主机名解析到被禁止的地址，也会在连接时被拒绝（对 DNS 重绑定安全），而不只是针对写成裸 IP 的主机。
+
+真值取值：`1`、`true`、`yes`、`on`。
+
+```bash
+OBSCURA_ALLOW_PRIVATE_NETWORK=1 obscura fetch http://localhost:8080
+```
+
+单进程等价选项：任意子命令上的 `--allow-private-network`。
+
+### `OBSCURA_NAV_TIMEOUT_MS`
+
+单次导航的硬性上限。默认 30000（30 秒）。适用于 `Page.navigate` 和 CLI 的 `fetch` 命令。
+
+```bash
+OBSCURA_NAV_TIMEOUT_MS=60000 obscura serve
+```
+
+### `OBSCURA_NAV_CHAIN_LIMIT`
+
+一次导航链可以加载多少个文档，包含第一次导航在内。默认 10，即允许所请求的文档加上页面自身通过 `location` 赋值或表单提交触发的九次导航。对于确实有正当理由链得更长的端点，例如跨多个提供方的 SSO 交接，可以调高该值。较低的默认值正是阻止那些每次加载都重置 `location` 的页面的机制。
+
+值为零会被提升为 1。这会加载所请求的文档。如果页面随后还想继续链式跳转，调用会报告错误，就像达到其他任何上限时一样。引擎无法读作数字的值会被替换为默认值。这也适用于负值以及带尾随空格的值。
+
+时间预算与该上限并不绑定。更长的链通常还需要更高的 `OBSCURA_NAV_TIMEOUT_MS`，因为其默认的 30 秒作用于整条链，而不是单个文档。
+
+```bash
+OBSCURA_NAV_CHAIN_LIMIT=20 obscura serve
+```
+
+### `OBSCURA_SCRIPT_DEADLINE_MS`
+
+整个页面脚本执行阶段的软截止时间，包括经典脚本和 ES 模块。默认 30000（30 秒）。对于初始化模块负责挂载原本为空的文档的重型 SPA，可以调高该值。引擎还会把该值用作 V8 的硬性看门狗预算（外加一秒宽限期），因此同步脚本不可能永远运行下去。
+
+```bash
+OBSCURA_SCRIPT_DEADLINE_MS=60000 obscura serve
+```
+
+### `OBSCURA_MODULE_BUDGET_MS`
+
+针对主要用于增强已渲染页面的模块，其模块图加载与求值的预算。默认 3000（3 秒）。当诸如 Vite HMR 客户端之类的模块确实需要更长时间求值时，可以调高该值：
+
+```bash
+OBSCURA_MODULE_BUDGET_MS=10000 obscura serve
+```
+
+当文档 body 已经包含超过 50 个后代节点时，就适用这个较短的预算，因为此时模块通常只是渐进增强，不应无限期推迟导航。对于尚未挂载的 SPA 外壳，Obscura 会改为给每个模块完整的 `OBSCURA_SCRIPT_DEADLINE_MS` 预算，让应用有时间完成挂载。模块的网络请求仍然独立地受 `OBSCURA_FETCH_TIMEOUT_MS` 约束。
+
+### `OBSCURA_CDP_COMMAND_TIMEOUT_MS`
+
+CDP 服务器每条命令的 V8 截止时间。默认 60000（60 秒）；`0` 表示禁用。看门狗会终止超出预算的 JavaScript，从而释放该连接的 V8 锁。它无法抢占原生 Rust 工作。请让该预算高于 `OBSCURA_NAV_TIMEOUT_MS`。
+
+```bash
+OBSCURA_CDP_COMMAND_TIMEOUT_MS=30000 obscura serve
+```
+
+### `OBSCURA_CDP_TOKEN`
+
+用于 CDP 发现端点和 WebSocket 端点的 Bearer 令牌。在回环上它是可选的。除非将其设置为至少 32 字节，否则非回环绑定会被拒绝。请在 CDP 客户端的请求头中以 `Authorization: Bearer <token>` 传入它。
+
+```bash
+OBSCURA_CDP_TOKEN="$(openssl rand -hex 32)" obscura serve --host 0.0.0.0
+```
+
+### `OBSCURA_CDP_ALLOWED_ORIGINS`
+
+用于 CDP 发现和 WebSocket 请求的逗号分隔 `Origin` 允许列表。若未设置，省略 `Origin` 或发送该端点自身 HTTP origin 的客户端会被接受。scheme、主机名或端口不同的 origin 会被拒绝，并返回带有可操作信息的 403，其中也包括其他回环应用。被转发的 worker 会针对面向客户端的请求 authority 做比较。
+
+要授予另一个应用访问权限，请列出它的准确 origin。匹配不区分大小写。`*` 允许所有 origin（包括 `null`），并移除浏览器 origin 边界；对于不受信任的页面应避免使用。主机校验和 `OBSCURA_CDP_TOKEN` 认证对允许列表中的 origin 仍然生效。
+
+```bash
+OBSCURA_CDP_ALLOWED_ORIGINS="https://tunnel.example" obscura serve
+```
+
+### `OBSCURA_FETCH_TIMEOUT_MS`
+
+脚本中 `fetch()`、`XMLHttpRequest` 以及 ES 模块加载的请求超时。若没有它，发往那种接受连接但从不响应的服务器（包括 CORS 预检）的请求会永久挂起，XHR 也会卡住而没有完成事件。默认 30000（30 秒）。
+
+```bash
+OBSCURA_FETCH_TIMEOUT_MS=15000 obscura serve
+```
+
+### `OBSCURA_PROXY`
+
+`serve` 以及直接调用 `obscura-worker` 时的默认代理 URL。显式指定的无效代理配置会被拒绝而不是被忽略。`scrape` 命令通过该变量把它自己的 `--proxy` 值传给 worker；未指定 `--proxy` 时会清除继承来的 worker 值。对于 `fetch`、`scrape` 和 `mcp`，请使用 `--proxy`。
+
+```bash
+OBSCURA_PROXY=http://proxy.example.com:8080 obscura serve
+```
+
+## 资源限制
+
+下面的取值都是非负整数。字节限制以字节为单位，而不是 MiB。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `OBSCURA_FETCH_MAX_BODY_BYTES` | JS fetch/XHR 为 104857600；模块为 33554432 | 缓冲响应的最大大小。设置该变量会覆盖这两个默认值。 |
+| `OBSCURA_NETWORK_BODY_BUFFER_ENTRIES` | 128 | 每个页面/运行时缓存中保留的响应体数量上限。为零时禁用保留。 |
+| `OBSCURA_NETWORK_BODY_BUFFER_BYTES` | 2097152 | 为 CDP 取回而保留的单个响应体的最大大小。为零时禁用保留；这并不是整个缓存的总字节上限。 |
+| `OBSCURA_IO_STREAM_MAX_ENTRIES` | 32 | 每个连接允许同时打开的 CDP 响应体流数量上限。 |
+| `OBSCURA_IO_STREAM_MAX_BYTES` | 268435456 | 这些流保留的总字节数。超过限制时会淘汰最旧的流。 |
+| `OBSCURA_MAX_LIVE_FRAMES` | 64 | 每个页面的活动子框架数量上限，其中包括等待接管的初始 realm。 |
+| `OBSCURA_FRAME_MESSAGE_QUEUE_ENTRIES` | 4096 | 排队的跨框架消息数量上限。 |
+| `OBSCURA_FRAME_MESSAGE_QUEUE_BYTES` | 8388608 | 跨框架消息队列的字节上限。 |
+
+禁用响应体保留并不会禁用网络事件。读取已被淘汰的 CDP 响应体或流会返回错误。
+
+## 渲染
+
+这些设置需要启用了渲染的构建。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `OBSCURA_SHOT_W` / `OBSCURA_SHOT_H` | 1280 / 720 | CLI 截图的视口大小（以 CSS 像素计），在导航前设置。 |
+| `OBSCURA_SHOT_ANIMATION_TIME_MS` | 实时时间线 | 在某个有限的、非负的时间点采样 CSS 动画，用于 CLI 截图。 |
+| `OBSCURA_RENDER_RESOURCE_DEADLINE_MS` | 3000 | CLI/CDP 截图之前的资源准备预算，单位为毫秒。 |
+| `OBSCURA_RENDER_RESOURCE_WARMUP_MS` | 1000 | 导航脚本执行之前的资源准备预算，单位为毫秒。 |
+| `OBSCURA_RENDER_RESOURCE_POST_SCRIPT_WARMUP_MS` | 1000 | 导航脚本执行之后的资源准备预算，单位为毫秒。 |
+| `OBSCURA_RENDER_RESOURCE_SETTLE_WARMUP_MS` | 1000 | 稳定阶段的资源准备预算，受其剩余时间限制。 |
+
+例如：
+
+```bash
+OBSCURA_SHOT_W=1440 OBSCURA_SHOT_H=1000 \
+  obscura fetch https://example.com --screenshot page.png
+```
+
+## WebGL 预览
+
+这些变量影响使用 `native-webgl` 编译的 Linux 构建。经过测试的预览归档仅面向 Linux x86-64；标准归档不包含该特性。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `OBSCURA_WEBGL_ENABLE` | 未设置 | 设为恰好 `1` 才允许 `canvas.getContext('webgl')` 启动辅助进程。 |
+| `OBSCURA_WEBGL_HELPER` | 未设置 | `obscura-webgl-helper` 可执行文件的路径。 |
+| `OBSCURA_WEBGL_RUNTIME_DIR` | 未设置 | 包含随附 ANGLE/SwiftShader 库的目录。 |
+
+如果没有辅助进程、运行时或可用的沙箱，WebGL 上下文创建会返回 `null`。请在启动 Obscura 进程之前设置这些变量。
+
+## 隐身与身份
+
+这些变量调整引擎所呈现的浏览器身份，使其保持内部一致。完整说明参见[配置隐身与代理](/guides/stealth-and-proxies/)。
+
+### `OBSCURA_BLOCK_TRACKERS`
+
+控制隐身 HTTP 传输所使用的跟踪器拦截列表。它默认开启，因此 `--stealth` 保持其当前的隐私优先行为。将其设为 `0`、`false`、`no` 或 `off`，可以在保留隐身 TLS/浏览器指纹的同时允许跟踪器请求。
+
+该设置在创建隐身客户端时读取。取值不区分大小写，并忽略前后空白；未设置、为空以及无法识别的取值都会保持拦截开启。非隐身传输设置与 SSRF 防护保持不变。
+
+```bash
+OBSCURA_BLOCK_TRACKERS=0 obscura --stealth fetch https://example.com
+```
+
+### `OBSCURA_TIMEZONE`
+
+在 V8/ICU 读取时区之前固定进程时区，使 `Date`（`getTimezoneOffset`、`toString`）和 `Intl.DateTimeFormat` 报告一致的时区。默认 `Europe/Berlin`。请将其设置为与出口 IP 所在区域一致。
+
+```bash
+OBSCURA_TIMEZONE=America/New_York obscura serve
+```
+
+### `OBSCURA_GEOLOCATION`
+
+覆盖 `navigator.geolocation` 垫片报告的坐标，格式为 `lat,lon`。未设置时该垫片会报告一个固定的默认值。请让它与 `OBSCURA_TIMEZONE` 以及代理区域保持一致。
+
+```bash
+OBSCURA_GEOLOCATION="40.7128,-74.0060" obscura serve
+```
+
+### `OBSCURA_PROFILE`
+
+按索引（从 `0` 开始）从内置池中固定某个指定的浏览器配置文件。每个配置文件都会让 `navigator.platform`、`userAgentData` 和 UA 字符串保持内部一致。隐身 HTTP 传输使用它自己的配置文件。这两种配置文件选择都不会固定随机化的 JavaScript 指纹值。
+
+```bash
+OBSCURA_PROFILE=2 obscura serve
+```
+
+### `OBSCURA_ROTATE_PROFILE`
+
+选择为每个浏览器上下文随机挑选配置文件，而不是使用稳定的默认值。当你固定了 TLS 指纹、代理区域或时区时请不要开启它，因为轮换后的配置文件将不再与这些设置匹配。
+
+```bash
+OBSCURA_ROTATE_PROFILE=1 obscura serve
+```
+
+### `OBSCURA_FINGERPRINT_SEED`
+
+为 Obscura 随机化的 JavaScript 指纹值设置进程级种子。使用 `0` 到 `4294967295` 之间的十进制整数。在种子、Obscura 构建和身份设置相同的情况下，带种子的取值可以在多次导航、页面、框架、worker、CDP 连接和重启之间复现。无论是否使用 `--stealth` 都能生效，并且不要求 `--storage-dir`。
+
+未设置时保持每个文档各自随机化。无效的取值会记录警告并被忽略。该种子不会选择 UA 或 TLS 配置文件，不会改变网络设置，也不会覆盖 CDP 模拟。原生渲染仍可能依赖主机字体和其他输入。只有当你希望这些会话可以被关联时，才复用同一种子。
+
+```bash
+OBSCURA_FINGERPRINT_SEED=3742901571 obscura serve --stealth
+```
+
+### `OBSCURA_IDENTITIES_DIR`
+
+存放已保存身份的目录。默认为 `$XDG_CONFIG_HOME/obscura/identities`、`~/.config/obscura/identities`，在 Windows 上则为 `%APPDATA%\obscura\identities`。参见 [CLI 参考中的 identity 命令](/reference/cli/#obscura-identity)。
+
+```bash
+OBSCURA_IDENTITIES_DIR=/srv/obscura/identities obscura --identity alice serve
+```
+
+## MCP
+
+### `OBSCURA_STORAGE_DIR`
+
+MCP 的持久化配置文件目录。等价于在 `mcp` 子命令之前传入 `--storage-dir`。参见[持久化 Cookie 与存储](/guides/persist-cookies-storage/)。
+
+```bash
+OBSCURA_STORAGE_DIR=./obscura-data obscura mcp
+```
+
+### `OBSCURA_MCP_ALLOWED_ORIGINS`
+
+用于 HTTP MCP 传输（`obscura mcp --http`）的逗号分隔 `Origin` 允许列表。浏览器请求默认被拒绝；设置该变量后，只有列出的 origin 会被接受。不带 `Origin` 请求头的原生客户端会通过 origin 检查。如果设置了 `OBSCURA_MCP_TOKEN`，它们仍然需要提供该令牌。
+
+```bash
+OBSCURA_MCP_TOKEN="$(openssl rand -hex 32)" \
+OBSCURA_MCP_ALLOWED_ORIGINS="https://app.example.com" \
+  obscura mcp --http --host 0.0.0.0
+```
+
+### `OBSCURA_MCP_TOKEN`
+
+用于 MCP HTTP 请求的 Bearer 令牌。在回环上它是可选的。除非将其设置为至少 32 字节，否则非回环绑定会被拒绝。
+
+```bash
+OBSCURA_MCP_TOKEN="$(openssl rand -hex 32)" obscura mcp --http --host 0.0.0.0
+```
+
+## 日志
+
+### `RUST_LOG`
+
+标准的 `tracing` 过滤器。常见设置：
+
+```bash
+RUST_LOG=obscura=info obscura serve
+RUST_LOG=obscura=debug obscura serve
+RUST_LOG=obscura_cdp=trace,obscura_browser=debug obscura serve
+```
+
+除非 `RUST_LOG` 提供了过滤器，否则 `--verbose` 会选择 debug 级别日志。默认过滤器是 `warn`；`--quiet` 选择 `off`。
+
+## 构建
+
+### `OPENSSL_NO_VENDOR`
+
+强制 `cargo build` 使用系统 OpenSSL 而不是编译随附的副本。在随附 OpenSSL 编译失败的主机上（存在 AVX-512 问题的较旧 VPS）将其设为 `1`。
+
+```bash
+OPENSSL_NO_VENDOR=1 cargo build --release -p obscura-cli --bins --features render
+```
+
+## V8
+
+V8 参数通过 `--v8-flags` 传入，而不是通过环境变量：
+
+```bash
+obscura --v8-flags "--max-old-space-size=2048 --expose-gc" serve
+```
+
+在 64 位系统上，默认值为 `--max-old-space-size=4096 --max-semi-space-size=4 --optimize-for-size --baseline-batch-compilation-threshold=131072`。最后一项用于避免 V8 在后台对小页面的函数做基线编译——那时页面往往在代码被使用之前就已消失；传入 `--baseline-batch-compilation-threshold=4096` 可恢复 V8 自身的默认值。在当前版本的 V8 中，`--optimize-for-size` 会把所请求的 semi-space 上限覆盖为 **1 MiB**，而不是 4 MiB。老年代上限仍然是 4 GB。
+
+用户参数会追加在默认值之后，但 V8 随后会应用参数的隐含设置。若要修改新生代上限，还需要禁用尺寸优化，例如 `obscura --v8-flags "--no-optimize-for-size --max-semi-space-size=8" serve`。这可以减少 GC 的 CPU 开销，代价是占用更多内存；在采用之前请测量完整工作负载。使用 `--v8-flags "--print-flag-values"` 可以查看 V8 初始化之后实际生效的设置。
+
+## HTTP 代理环境
+
+Obscura 不识别 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`。请使用 `--proxy`；如前所述，`OBSCURA_PROXY` 可用于 `serve` 以及直接调用 worker。

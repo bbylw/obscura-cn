@@ -1,0 +1,130 @@
+---
+title: "拦截和修改请求"
+description: "通过 CDP 的 Fetch 能力在 Puppeteer、Playwright 或 Rust 库中拦截、按类型过滤、修改和伪造页面请求。"
+---
+
+CDP 的 `Fetch.enable` 让你可以检查、拦截或修改页面发出的每个请求。
+
+## 按资源类型拦截
+
+Puppeteer：
+
+```js
+await page.setRequestInterception(true);
+
+page.on('request', req => {
+  if (['image', 'media', 'font'].includes(req.resourceType())) {
+    req.abort();
+  } else {
+    req.continue();
+  }
+});
+```
+
+Playwright：
+
+```js
+await page.route('**/*', route => {
+  if (['image', 'media', 'font'].includes(route.request().resourceType())) {
+    route.abort();
+  } else {
+    route.continue();
+  }
+});
+```
+
+## 按 URL 模式拦截
+
+```js
+// Puppeteer
+page.on('request', req => {
+  const url = req.url();
+  if (url.includes('google-analytics.com') ||
+      url.includes('doubleclick.net')) {
+    req.abort();
+  } else {
+    req.continue();
+  }
+});
+```
+
+```js
+// Playwright
+await page.route(/google-analytics\.com|doubleclick\.net/, route => route.abort());
+```
+
+## 修改请求头
+
+```js
+// Puppeteer
+page.on('request', req => {
+  req.continue({
+    headers: { ...req.headers(), 'X-Custom': 'value' },
+  });
+});
+```
+
+```js
+// Playwright
+await page.route('**/*', route => {
+  route.continue({
+    headers: { ...route.request().headers(), 'X-Custom': 'value' },
+  });
+});
+```
+
+## 返回伪造响应
+
+```js
+// Puppeteer
+page.on('request', req => {
+  if (req.url().endsWith('/api/feature-flags')) {
+    req.respond({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ newDashboard: true }),
+    });
+  } else {
+    req.continue();
+  }
+});
+```
+
+```js
+// Playwright
+await page.route('**/api/feature-flags', route => {
+  route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ newDashboard: true }),
+  });
+});
+```
+
+## 在生产抓取中剔除分析脚本
+
+```js
+const BLOCK = [
+  'google-analytics.com',
+  'googletagmanager.com',
+  'doubleclick.net',
+  'facebook.net',
+  'segment.io',
+  'mixpanel.com',
+  'hotjar.com',
+];
+
+page.on('request', req => {
+  if (BLOCK.some(host => req.url().includes(host))) {
+    req.abort();
+  } else {
+    req.continue();
+  }
+});
+```
+
+内置方案：`--stealth` 自带跟踪器拦截列表，无需逐脚本配置即可处理其中的大部分。参见[配置隐身模式与代理](/guides/stealth-and-proxies/)。
+
+## 在 Rust 库中实现
+
+上述模式是通过 CDP 从 Puppeteer 或 Playwright 驱动请求拦截的。如果你使用 `obscura` crate 嵌入引擎，同样的能力在 `Page` 上是原生 API：`on_request` / `on_response` 回调、可拦截、mock 或重写请求的 `enable_interception()` 通道，以及用于在页面自身脚本之前运行代码的 `add_preload_script`。参见[作为 Rust 库使用](/guides/rust-library/#intercept-requests)。

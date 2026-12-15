@@ -1,0 +1,165 @@
+---
+title: "作为 Rust 库使用"
+description: "用 obscura crate 把引擎嵌入 Rust 程序：配置 Builder、使用 Page/Element/CookieStore API，并拦截、mock 与改写页面请求。"
+---
+
+`obscura` crate 把引擎以 `Browser` / `Page` / `Element` API 加一个 cookie 存储的形式嵌入 Rust 程序，无需 CDP 往返。它从源码构建 V8，因此它是 git 依赖，而不是 crates.io 发布版本。
+
+## 添加依赖
+
+```toml
+[dependencies]
+obscura = { git = "https://github.com/h4ckf0r0day/obscura", features = ["stealth"] }
+tokio = { version = "1", features = ["rt", "macros"] }
+anyhow = "1"
+```
+
+首次构建会从源码编译 V8，所以比较慢，并且需要与[从源码构建](/guides/build-from-source/)相同的构建工具。为实现可复现构建，请固定你测试过的完整 commit SHA。把下面的占位符替换为该 SHA：
+
+```toml
+obscura = { git = "https://github.com/h4ckf0r0day/obscura", rev = "<full commit SHA>", features = ["stealth"] }
+```
+
+实验性的 Linux WebGL 1 绑定需要 `native-webgl` feature、一个单独构建的 helper，以及它自己的运行时环境变量。它会在第一个 WebGL 上下文时启动一个沙箱化的 helper 进程。在嵌入式应用中启用它之前，请先确认所需的图形运行时与沙箱环境。
+
+## 快速开始
+
+```rust
+use obscura::Browser;
+use std::time::Duration;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> anyhow::Result<()> {
+    let browser = Browser::builder()
+        .stealth(true)
+        .build()?;
+
+    let mut page = browser.new_page().await?;
+    page.goto("https://example.com").await?;
+
+    println!("URL: {}", page.url());
+    println!("HTML bytes: {}", page.content().len());
+
+    let el = page.wait_for_selector("h1", Duration::from_secs(5)).await?;
+    println!("Heading: {}", el.text());
+
+    let title = page.evaluate("document.title");
+    println!("Title: {}", title);
+
+    Ok(())
+}
+```
+
+## API 概览
+
+`Browser::builder()` 用于配置引擎：`.stealth(bool)`、`.stealth_platform(platform)`、`.proxy(url)`、`.user_agent(ua)`、`.storage_dir(dir)`，然后调用 `.build()`。`Browser::new()` 使用默认值。
+
+`.stealth_platform(StealthPlatform::Windows | MacOS | Linux)` 选择隐身身份所声称的操作系统家族（User-Agent、客户端提示、HTTP/2 指纹、`navigator`）。省略时是 Windows（历史身份）；`StealthPlatform::host()` 会选择宿主操作系统家族。身份始终是 x86_64。它只在 `stealth` 构建中配合 `.stealth(true)` 时才起作用。`.user_agent(ua)` 覆盖会提供 UA 并决定暴露的客户端提示和 navigator 操作系统，但不会选择传输配置档案。如果你直接构造 `BrowserConfig`，请使用 `Browser::build_with_platform(config, platform)`。
+
+```rust
+use obscura::{Browser, StealthPlatform};
+
+let browser = Browser::builder()
+    .stealth(true)
+    .stealth_platform(StealthPlatform::Windows)
+    .build()?;
+```
+
+`Page`：
+
+- `goto(url).await` 导航并等待加载完成
+- `content()` 渲染后的 HTML
+- `url()` 当前 URL
+- `evaluate(js)` 运行 JavaScript，返回一个 `serde_json::Value`
+- `query_selector(css)` 第一个匹配项作为 `Element`，或 `None`
+- `wait_for_selector(css, Duration).await` 轮询直到元素出现
+- `settle(max_ms).await` 驱动事件循环，让异步工作（`fetch`、定时器）完成
+- `on_request(cb)` / `on_response(cb)` 针对每个请求和响应的被动回调
+- `enable_interception()` 用于阻止、mock 或改写请求的通道
+- `add_preload_script(js)` 在页面自身的脚本之前运行一段脚本
+
+`Element`：`text()`、`attribute(name)`、`click()`。
+
+`CookieStore`：`set`、`get_all`、`get_for_url`、`save_to_file`、`load_from_file`。
+
+底层 `obscura-browser` 的使用者在共享上下文之前必须调用 `BrowserContext::set_allow_file_access(true)` 才能读取本地文件。直接赋值 `allow_file_access` 并不会启用传输层。独立的 `obscura-net` 客户端默认拒绝 `file://`；仅在可信的本地文件工作流中使用它们的文件访问设置。
+
+## 拦截请求 {#intercept-requests}
+
+拦截 API 可以观察、阻止、mock 和改写页面发出的请求，包括 JavaScript 的 `fetch()` 和 XHR。可以用它在爬取时捕获 API 负载、阻止跟踪器，或在测试中 mock 响应。
+
+### 被动回调
+
+`on_request` 和 `on_response` 对每个请求和响应（导航以及 JS 的 `fetch()`/XHR）都会触发，且是非阻塞的。`on_response` 是捕获 SPA 异步加载的 JSON 的主要途径。两者都会返回一个稳定的 id；把它传给 `off_request` / `off_response`，即可在某个爬取阶段结束时卸下回调。回调的作用域限定在注册它的页面：它们绝不会为另一个页面的请求触发，并会随页面一起被丢弃。
+
+```rust
+use obscura::{Browser, ResourceType};
+use std::sync::Arc;
+
+let browser = Browser::new()?;
+let mut page = browser.new_page().await?;
+
+page.on_response(Arc::new(|info, resp| {
+    if info.resource_type == ResourceType::Fetch {
+        println!("{} -> {} bytes", info.url, resp.body.len());
+    }
+}));
+
+page.goto("https://example.com").await?;
+page.settle(2000).await;   // 等待页面内的 fetch() 调用完成
+```
+
+### 主动拦截
+
+`enable_interception()` 返回一个通道，其中是拦截到的导航和 JS `fetch()`/XHR 请求。通过每个请求的 `resolver` 来处理它，实现放行、阻止、mock 或改写。
+
+```rust
+use obscura::{Browser, InterceptResolution};
+
+let mut page = browser.new_page().await?;
+let mut rx = page.enable_interception();
+
+tokio::spawn(async move {
+    while let Some(req) = rx.recv().await {
+        let action = if req.url.contains("/ads") {
+            InterceptResolution::Fail { reason: "blocked".into() }
+        } else if req.url.ends_with("/api/flags") {
+            InterceptResolution::Fulfill {
+                status: 200,
+                headers: Default::default(),
+                body: r#"{"newDashboard":true}"#.into(),
+            }
+        } else {
+            // 放行，或通过设置 url/method/headers/body 进行改写。
+            InterceptResolution::Continue { url: None, method: None, headers: None, body: None }
+        };
+        let _ = req.resolver.send(action);
+    }
+});
+
+page.goto("https://example.com").await?;
+page.settle(2000).await;
+```
+
+带 `url: Some(...)` 的 `Continue` 会改写目标。新 URL 会重新经过 SSRF / 私有网络门禁检查，因此改写无法访问那些本来需要 `--allow-private-network` 才能访问的内部地址。
+
+`Continue.body` 接受原始字节作为 `Option<Vec<u8>>`，而不是 base64 字符串。请把文本覆盖从 `Some(text)` 迁移到 `Some(text.into_bytes())`。`None` 保留原始请求体；`Some(Vec::new())` 则把它替换为空请求体。CDP 客户端仍然按协议规定发送 base64 的 `postData`；Obscura 会在发送请求之前对其解码。
+
+### 预加载脚本
+
+`add_preload_script` 会在页面自身的任何 `<script>` 标签之前运行一段脚本（即 CDP `Page.addScriptToEvaluateOnNewDocument` 的约定），因此它可以在页面启动之前安装 hook。请在 `goto` 之前调用它。
+
+```rust
+let mut page = browser.new_page().await?;
+page.add_preload_script("window.__patched = true;");
+page.goto("https://example.com").await?;
+```
+
+`resource_type` 对由 JS 发起的请求报告 `Fetch`，目前还不会把 `Xhr` 从 `Fetch` 中区分出来。
+
+## 何时使用哪种接口
+
+- 把引擎嵌入 Rust 服务：使用本 crate。
+- 用现有的 Puppeteer/Playwright 代码从 Node/Python 驱动：[CDP 服务器](/quickstart/connect-puppeteer-playwright/)。
+- 给 AI 智能体提供浏览器工具：[MCP 服务器](/guides/mcp-server/)。
+- 在 shell 中进行一次性获取和抓取：[CLI](/reference/cli/)。

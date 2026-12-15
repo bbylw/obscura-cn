@@ -1,0 +1,196 @@
+---
+title: "Obscura 中文文档"
+description: "用 Rust 编写的开源无头浏览器，面向 AI 智能体与网页抓取。轻量、隐身，无需 Chromium 进程。"
+sidebar:
+  label: "首页"
+  order: 0
+---
+
+<div class="not-prose my-8 overflow-hidden rounded-2xl border border-border bg-card">
+  <div class="relative p-6 sm:p-8">
+    <div class="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-brand/15 blur-3xl" aria-hidden="true"></div>
+    <div class="text-xs font-semibold uppercase tracking-[0.2em] text-brand">Rust · V8 · CDP · MCP</div>
+    <div class="mt-4 max-w-2xl text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
+      不启动 Chromium，也能渲染页面、截图和导出 PDF。
+    </div>
+    <div class="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
+      Obscura 是一个用 Rust 编写的独立无头浏览器引擎。它通过 V8 执行 JavaScript，并提供 Chrome DevTools Protocol 端点，让 Puppeteer 与 Playwright 的现有脚本可以直接连接。
+    </div>
+    <div class="mt-6 flex flex-wrap items-center gap-3">
+      <a href="/quickstart/installation/" class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90">
+        开始使用 <span aria-hidden="true">→</span>
+      </a>
+      <a href="/quickstart/first-fetch/" class="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground no-underline transition-colors hover:bg-accent">
+        第一次抓取
+      </a>
+      <a href="https://github.com/h4ckf0r0day/obscura" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground">
+        GitHub 源码 ↗
+      </a>
+    </div>
+    <dl class="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+      <div class="bg-card px-4 py-4">
+        <dt class="text-xs text-muted-foreground">内存占用</dt>
+        <dd class="mt-1 text-2xl font-semibold tracking-tight text-foreground">30 MB</dd>
+      </div>
+      <div class="bg-card px-4 py-4">
+        <dt class="text-xs text-muted-foreground">页面加载</dt>
+        <dd class="mt-1 text-2xl font-semibold tracking-tight text-foreground">85 ms</dd>
+      </div>
+      <div class="bg-card px-4 py-4">
+        <dt class="text-xs text-muted-foreground">二进制大小</dt>
+        <dd class="mt-1 text-2xl font-semibold tracking-tight text-foreground">~70 MiB</dd>
+      </div>
+      <div class="bg-card px-4 py-4">
+        <dt class="text-xs text-muted-foreground">拦截追踪域名</dt>
+        <dd class="mt-1 text-2xl font-semibold tracking-tight text-foreground">3,520</dd>
+      </div>
+    </dl>
+  </div>
+</div>
+
+## 为什么选择 Obscura
+
+面向 AI 智能体与网页抓取的开源无头浏览器。轻量、隐身，使用 Rust 构建。
+
+<CardGrid>
+  <Card title="原生渲染，无需 Chromium" icon="ph:monitor">
+    内置 CSS 布局与绘制、视口与整页截图、能感知滚动的页面捕获，以及光栅化 PDF 导出。无需另外安装 Chrome。
+  </Card>
+  <Card title="CDP 兼容" icon="ph:plugs-connected">
+    通过 WebSocket 暴露 Chrome DevTools Protocol，Puppeteer 和 Playwright 可以使用熟悉的 API 连接。
+  </Card>
+  <Card title="隐身模式" icon="ph:eye-slash">
+    隐身构建提供浏览器一致的 TLS 指纹、身份保护与追踪器拦截列表；启用隐身不会移除渲染能力。
+  </Card>
+  <Card title="为智能体而建" icon="ph:robot">
+    内置 MCP 服务器，向 Claude Desktop、Claude Code、Cursor 等客户端提供导航、快照、点击、填表、截图与 PDF 等工具。
+  </Card>
+</CardGrid>
+
+## 与无头 Chrome 对比
+
+| 指标 | Obscura | 无头 Chrome |
+| --- | --- | --- |
+| 内存 | 30 MB | 200+ MB |
+| 二进制大小 | ~70 MiB | 300+ MB |
+| 启动 | 即时 | ~2s |
+| 页面加载 | 85 ms | ~500 ms |
+| 反检测 | 内置 | 无 |
+| Puppeteer | 支持 | 支持 |
+| Playwright | 支持 | 支持 |
+
+官方发行构建支持截图、CDP 屏幕录制和光栅 PDF 导出。隐身构建还使用 wreq/BoringSSL 传输层与追踪器拦截列表。
+
+## 快速开始
+
+### 安装
+
+从 [Releases](https://github.com/h4ckf0r0day/obscura/releases) 下载对应平台的压缩包，或直接使用 Docker：
+
+```bash
+# Linux x86_64
+curl -LO https://github.com/h4ckf0r0day/obscura/releases/latest/download/obscura-x86_64-linux.tar.gz
+tar xzf obscura-x86_64-linux.tar.gz
+./obscura fetch https://example.com --eval "document.title"
+```
+
+```bash
+# Docker：只发布到宿主机回环地址
+export OBSCURA_CDP_TOKEN="$(openssl rand -hex 32)"
+docker run -d --name obscura -p 127.0.0.1:9222:9222 \
+  -e OBSCURA_CDP_TOKEN \
+  h4ckf0r0day/obscura
+```
+
+完整步骤（Linux ARM64、macOS、Windows、Docker、从源码构建与故障排查）见[安装](/quickstart/installation/)。
+
+### 抓取一个页面
+
+```bash
+# 获取页面标题
+obscura fetch https://example.com --eval "document.title"
+
+# 提取所有链接
+obscura fetch https://example.com --dump links
+
+# 渲染 JavaScript 并导出 HTML
+obscura fetch https://news.ycombinator.com --dump html
+
+# 将稳定后的页面保存为 PNG 截图
+obscura fetch https://example.com --screenshot page.png
+```
+
+想了解 `--eval`、等待时机、数据提取格式和并行抓取，请继续阅读[第一次抓取](/quickstart/first-fetch/)与[提取数据](/quickstart/extract-data/)。
+
+## 原生渲染
+
+官方发行压缩包和 Docker 镜像都包含渲染引擎。它提供 CSS 布局与绘制、视口和整页截图、scroll-aware 的 fixed 与 sticky 几何、活动驱动的 CDP 屏幕录制，以及无需启动 Chromium 的光栅化 PDF 导出。
+
+```javascript
+await page.setViewport({ width: 1440, height: 1000 });
+await page.goto('https://example.com', { waitUntil: 'load' });
+await page.screenshot({ path: 'page.png', fullPage: true });
+await page.pdf({ path: 'page.pdf', format: 'A4', printBackground: true });
+```
+
+当前实现覆盖 block、inline、flex、grid、table、float、positioning、overflow、transform、文本、图片、SVG、canvas、背景、边框和动画路径。它仍是不断演进的独立引擎：长尾 CSS、部分 Web API、媒体播放、合成器效果和平台字体光栅化可能与 Chromium 存在差异。详见 [Puppeteer 指南](/guides/puppeteer/)、[Playwright 指南](/guides/playwright/)和 [MCP 指南](/guides/mcp-server/)。
+
+### 启动 CDP 服务器
+
+```bash
+obscura serve --port 9222
+
+# 启用隐身模式（反检测 + 追踪器拦截）
+obscura serve --port 9222 --stealth
+```
+
+然后用 `puppeteer-core` 或 `playwright-core` 连接到 `ws://127.0.0.1:9222`。也可以直接用[并行抓取](/reference/cli/#obscura-scrape-urls)处理多个 URL。
+
+## 页面加载基准
+
+| 页面类型 | Obscura | Chrome |
+| --- | --- | --- |
+| 静态 HTML | **51 ms** | ~500 ms |
+| JavaScript + XHR + fetch | **84 ms** | ~800 ms |
+| 动态脚本 | **78 ms** | ~700 ms |
+
+完整的基准测试套件（WPT 一致性、障碍赛道、真实世界语料库，以及与 Chrome 的速度对比）位于 [obscura-benchmark](https://github.com/h4ckf0r0day/obscura-benchmark)。
+
+## 隐身模式
+
+使用 `--features render,stealth` 构建，然后在运行时通过全局 `--stealth` 标志启用隐身模式。隐身构建包含完整的渲染引擎；启用隐身不会移除截图、屏幕录制、PDF、CDP 或 MCP 功能。
+
+- 按会话随机化指纹（GPU、屏幕、canvas、音频、电池）
+- 逼真的 `navigator.userAgentData`（Chrome 145，高熵值）
+- 派发的事件带 `event.isTrusted = true`
+- 隐藏内部属性（`Object.keys(window)` 安全）
+- 原生函数伪装（`Function.prototype.toString()` → `[native code]`）
+- `navigator.webdriver = false`
+- 拦截 3,520 个域名，阻止分析、广告、遥测和指纹脚本加载
+
+隐身模式也有明确边界：它不处理交互式 CAPTCHA、Cloudflare 交互式挑战或基于 IP 的速率限制。详见[配置隐身模式与代理](/guides/stealth-and-proxies/)。
+
+## 接入方式
+
+<CardGrid>
+  <Card title="Puppeteer" icon="ph:browser">
+    使用 puppeteer-core 连接 CDP 端点，沿用导航、求值、Cookie、请求拦截、截图与录屏 API。
+  </Card>
+  <Card title="Playwright" icon="ph:app-window">
+    使用 chromium.connectOverCDP 连接，支持定位器、路由拦截、页面 PDF 与截图。
+  </Card>
+  <Card title="MCP 服务器" icon="ph:robot">
+    运行 obscura mcp，让支持 Model Context Protocol 的客户端直接驱动浏览器。
+  </Card>
+  <Card title="Rust 库" icon="ph:gear-six">
+    把 obscura crate 嵌入 Rust 程序，使用 Browser、Page、Element 和 CookieStore API。
+  </Card>
+</CardGrid>
+
+## Obscura Cloud 与开源许可
+
+上游团队正在开发托管版本 **Obscura Cloud**，提供受管基础设施、住宅代理和专属支持，适合想直接使用引擎、不想自行运维的用户。开源引擎始终保持 Apache-2.0 许可、功能完整，不做功能阉割。
+
+<Aside type="note" title="关于本站">
+  本站是 Obscura 的非官方中文文档，内容根据上游 [README](https://github.com/h4ckf0r0day/obscura/blob/main/README.md) 与 [Wiki](https://github.com/h4ckf0r0day/obscura/wiki)（官方 `docs/` 镜像）翻译整理。上游文档描述的是 `main` 分支，已安装版本的行为可能不同。项目采用 Apache-2.0 许可证。
+</Aside>

@@ -1,0 +1,65 @@
+---
+title: "Markdown 提取"
+description: "使用 --dump markdown 把渲染后的页面转换为 Markdown，并了解转换内容、被剔除内容以及为 RAG 和 SPA 页面所做的调整。"
+---
+
+`--dump markdown` 会把渲染后的页面转换为 Markdown。
+
+提取在处理深层子树时会切换到迭代式树遍历，因此深度嵌套的 DOM 不会耗尽 JavaScript 调用栈。嵌套的表格单元格只转换一次，并在组装各行时复用结果。
+
+```bash
+obscura fetch https://example.com --dump markdown
+```
+
+## 会被转换的内容
+
+- 标题（`<h1>` 到 `<h6>`）
+- 段落、换行
+- 粗体、斜体、行内代码
+- 链接（含 `href`）
+- 图片（含 `src` 和 `alt`）
+- 有序列表和无序列表
+- 引用块
+- 代码块（`<pre>`、`<code>`）
+- 表格
+
+## 会被剔除的内容
+
+- `<script>`、`<style>`、`<noscript>`
+- 内联样式
+- ARIA 属性
+
+图片在转换时不会检查其尺寸或用途。跟踪像素的 URL 可能会保留在输出中。
+
+## 保存到文件
+
+```bash
+obscura fetch https://docs.example.com/page --dump markdown -o page.md
+```
+
+## 用于 RAG / LLM 上下文
+
+```bash
+obscura fetch https://docs.example.com/page --dump markdown --quiet
+```
+
+`--quiet` 会抑制日志。进度消息和日志走 stderr；Markdown 走 stdout。`--verbose` 或 `RUST_LOG` 可以覆盖日志过滤器。
+
+## 等待 SPA 内容
+
+对于在客户端渲染内容的页面：
+
+```bash
+obscura fetch https://my-spa.example --wait-until load --dump markdown
+```
+
+## 等待某个元素
+
+`--selector` 会在读取页面之前等待某个元素出现。它不会把 Markdown 转换限制在该元素上：
+
+```bash
+obscura fetch https://example.com --selector "main" --dump markdown
+obscura fetch https://example.com --selector "article.post" --dump markdown
+```
+
+如需提取单个区域，可使用 `--eval` 读取其文本或 HTML，或在 MCP 中使用[结构化提取工具](/guides/mcp-server/#tools-exposed)。

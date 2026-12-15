@@ -1,0 +1,194 @@
+---
+title: "与 Puppeteer 一起使用"
+description: "通过 puppeteer-core 连接到 obscura serve 的 CDP 端点，实现导航、脚本求值、Cookie、请求拦截、截图与录屏等自动化操作。"
+---
+
+示例使用 Node.js ES 模块。请将脚本保存为 `.mjs` 扩展名。
+
+## 准备工作
+
+```bash
+obscura serve --port 9222
+npm install puppeteer-core
+```
+
+WebGL 1 需要单独的 Linux 预览归档包，并在启动 `serve` 之前设置需主动启用的环境变量。
+
+## 连接
+
+```js
+import puppeteer from 'puppeteer-core';
+
+const browser = await puppeteer.connect({
+  browserWSEndpoint: 'ws://127.0.0.1:9222',
+});
+```
+
+请使用 `puppeteer-core`，而不是 `puppeteer`。`puppeteer` 包会附带下载一份 Chrome。
+
+## 导航
+
+```js
+const page = await browser.newPage();
+await page.goto('https://example.com');
+await page.goto('https://example.com', { waitUntil: 'load' });
+await page.goto('https://example.com', { waitUntil: 'networkidle0', timeout: 60000 });
+```
+
+默认的 `waitUntil` 是 `load`。其他取值：`domcontentloaded`、`networkidle2`、`networkidle0`。
+
+## 求值
+
+```js
+const title = await page.evaluate(() => document.title);
+
+const items = await page.evaluate(() => {
+  return Array.from(document.querySelectorAll('.item')).map(el => ({
+    text: el.textContent,
+    href: el.querySelector('a')?.href,
+  }));
+});
+```
+
+## 交互
+
+```js
+await page.click('#login-button');
+await page.type('#username', 'alice');
+await page.type('#password', 'secret');
+
+await page.waitForSelector('#dashboard');
+await page.waitForFunction(() => window.appReady === true);
+```
+
+## Cookie
+
+```js
+await page.setCookie({
+  name: 'session',
+  value: 'abc123',
+  domain: 'example.com',
+  path: '/',
+  httpOnly: true,
+  secure: true,
+});
+
+const cookies = await page.cookies();
+```
+
+如需在多次运行之间保持会话，请参见 [持久化 Cookie 与存储](/guides/persist-cookies-storage/)。
+
+## 拦截请求
+
+```js
+await page.setRequestInterception(true);
+
+page.on('request', req => {
+  if (req.resourceType() === 'image') {
+    req.abort();
+  } else {
+    req.continue();
+  }
+});
+```
+
+参见[拦截并修改请求](/guides/intercept-requests/)。
+
+隐身模式下由脚本发起的 fetch/XHR 请求会上报 Network 事件，并使用与常规传输相同的请求 ID 保留响应体。现有的 `OBSCURA_NETWORK_BODY_BUFFER_ENTRIES` 和 `OBSCURA_NETWORK_BODY_BUFFER_BYTES` 设置仍控制保留行为；禁用保留并不会禁用事件。
+
+## 暴露 Node 回调
+
+```js
+await page.exposeFunction('logFromPage', (msg) => {
+  console.log('page:', msg);
+});
+
+await page.evaluate(() => {
+  window.logFromPage('hello from the browser');
+});
+```
+
+## 多个页面
+
+```js
+const page1 = await browser.newPage();
+const page2 = await browser.newPage();
+
+await Promise.all([
+  page1.goto('https://a.example.com'),
+  page2.goto('https://b.example.com'),
+]);
+```
+
+同一条 CDP 连接上的页面会串行执行 JavaScript 工作。不同的 CDP 连接运行在不同线程上，可以并行执行。
+
+## 截图、滚动与 PDF
+
+```js
+await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+await page.screenshot({ path: 'viewport.png' });
+
+await page.evaluate(() => window.scrollTo(0, 1200));
+await page.screenshot({ path: 'scrolled.png' });
+
+await page.screenshot({ path: 'full-page.png', fullPage: true });
+await page.pdf({ path: 'page.pdf', format: 'A4', printBackground: true });
+```
+
+普通截图捕获的是当前实时视口和滚动位置；`fullPage: true` 捕获整个文档空间。PDF 输出基于光栅化。
+
+## 录屏 {#screencasting}
+
+为页面附加一个原生 CDP 会话，确认接收每一帧，并在完成后分离该会话：
+
+```js
+const client = await page.createCDPSession();
+
+client.on('Page.screencastFrame', async ({ data, sessionId }) => {
+  const jpeg = Buffer.from(data, 'base64');
+  // 在此消费或转发 `jpeg`。
+  await client.send('Page.screencastFrameAck', { sessionId });
+});
+
+await client.send('Page.startScreencast', {
+  format: 'jpeg',
+  quality: 80,
+  maxWidth: 1280,
+  maxHeight: 720,
+});
+
+// ...导航、滚动并交互...
+
+await client.send('Page.stopScreencast');
+await client.detach();
+```
+
+帧是基于活动驱动的页面捕获，而不是固定帧率的桌面视频。
+
+## 断开连接
+
+```js
+await browser.disconnect();  // 让 obscura serve 继续运行
+```
+
+## 页面生命周期
+
+`Page.setLifecycleEventsEnabled` 会把当前主框架文档已完成的各个生命周期阶段重放给发起请求的会话，并附带其原始时间戳和加载器 ID。这样客户端即使在初始页面加载之后才连接，也无需等待一个已经发生过的 load 事件。
+
+`Page.stopLoading` 会取消正在进行的文档请求或解析器资源请求，清除已排队的文档导航，并保持目标仍可用。在渲染版本中还会取消待处理的图片/字体加载，包括 `Image`/`decode()` 请求，并且不会在下一个渲染轮次重新开始这些 URL。已加载完成的资源会被保留。普通的 JavaScript `fetch()` 调用不会被取消。
+
+对于解析器创建的图片以及插入的 HTML 片段，HTML 图片的 `onload` 和 `onerror` 处理函数会异步执行，即使脚本从未读取该图片也是如此。读取已缓存的图片尺寸不会重放完成事件。
+
+`Page.close` 会运行顶层文档的 `beforeunload` 处理函数。通过原生输入激活的文档可以请求确认，该请求通过类型为 `beforeunload` 的 `Page.javascriptDialogOpening` 上报。使用 `Page.handleJavaScriptDialog` 来接受或拒绝它。`Target.closeTarget` 仍然是强制关闭路径。本次改动未实现其他对话框类型和子框架的卸载钩子。
+
+## 当前限制
+
+- 相对于 Chromium，部分设备模拟、Service Worker、原生媒体、长尾 CSS 以及合成器行为仍不完整。
+- 受 CPU 限制的 JavaScript 会延迟同一条 CDP 连接上的其他页面。
+- PDF 文本不可选择/搜索，带标签的 PDF 尚不可用。
+
+附加到同一目标的多个会话共享 Network 事件。额外的 CDP 会话可以观察导航以及随后的 fetch/XHR 流量，而无需发起第二次导航。请求 ID 和加载器 ID 与驱动会话一致，因此 `Network.getResponseBody` 使用相同的 ID。Fetch 拦截控制权和导航生命周期仍由原有的所有者持有；其他目标上的会话不会收到这些流量。
+
+ES 模块的根模块、依赖和动态导入会上报其实际的 HTTP 状态、响应头和响应体大小。当页面的 JavaScript 运行时被挂起时，保留的响应体仍可通过请求 ID 读取，前提是不超过 `OBSCURA_NETWORK_BODY_BUFFER_ENTRIES` 和 `OBSCURA_NETWORK_BODY_BUFFER_BYTES`。已缓存的导入不会产生额外的网络请求。
+
+JavaScript 模块也可以从 `data:` URL 加载，包括嵌套导入和动态导入。这些内容按 UTF-8 解码，并要求使用 JavaScript MIME 类型。未映射的相对导入会被拒绝；绝对网络依赖保留页面的网络策略。解码后的源码受 `OBSCURA_FETCH_MAX_BODY_BYTES` 限制。其响应仍可通过 `Network.getResponseBody` 获取。

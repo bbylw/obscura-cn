@@ -1,0 +1,145 @@
+---
+title: "架构概览"
+description: "Obscura 的工作区 crate 结构、CDP 请求流程与渲染流程，以及单 V8 isolate、子框架、JS 桥接、会话模型、生命周期、存储与隐身模式等核心设计。"
+---
+
+Obscura 是一个由九个 crate 组成的工作区。
+
+```
+obscura-cli       CLI 入口点。fetch、serve、scrape、mcp。
+obscura-cdp       Chrome DevTools Protocol 服务器。WebSocket、分发、域处理器。
+obscura-browser   Page 类型、导航、生命周期事件。
+obscura-js        通过 deno_core 实现的 V8 运行时。bootstrap.js + Rust ops。
+obscura-dom       DOM 树实现。
+obscura-net       HTTP 客户端、隐身客户端、cookie jar、robots 缓存、追踪器屏蔽列表。
+obscura-mcp       Model Context Protocol 服务器。
+obscura-render    CSS 级联、保留式布局、文本整形与 CPU 绘制。
+obscura          可嵌入的 Rust 库 API（Browser、Page、Element、CookieStore）。
+```
+
+## 请求流程
+
+来自 CDP 客户端的 `Page.navigate`：
+
+```
+CDP 客户端 (Puppeteer)
+        │ WebSocket 帧
+        ▼
+obscura-cdp/server.rs           接受连接、按 sessionId 路由
+        │
+        ▼
+obscura-cdp/dispatch.rs         方法路由、获取 v8_lock
+        │
+        ▼
+obscura-cdp/domains/page.rs     Page.navigate 处理器
+        │
+        ▼
+obscura-browser/page.rs         navigate_with_wait
+        │
+        ├──► obscura-net/client.rs       HTTP 抓取
+        │
+        ├──► obscura-dom/tree.rs         将 HTML 解析为树
+        │
+        └──► obscura-js/runtime.rs       运行内联脚本
+                  │
+                  └──► bootstrap.js + ops.rs    DOM 绑定
+```
+
+分发器会通过同一条 WebSocket 将 CDP 事件（`Network.requestWillBeSent`、`Page.frameNavigated`、`Page.lifecycleEvent`）回发给客户端。
+
+## 渲染流程
+
+`obscura-render` 消费共享的 DOM 与计算样式状态。Taffy 提供 flex/grid 基础；Obscura 则在其之上补充浏览器排版行为、文本整形、内在的替换元素尺寸计算、保留式几何信息、滚动以及基于 CPU 的绘制。`obscura-js` 向 DOM API 暴露由渲染器掌管的几何信息，`obscura-browser` 负责准备资源并掌管截图捕获，而 `obscura-cdp` 将截图、screencast 帧与栅格化 PDF 输出映射到 CDP 上。
+
+布局在各次捕获之间会被保留，并在相关的 DOM、样式、视口、滚动、动画、字体与资源变化时失效。因此，同一份几何信息既驱动浏览器 API 也驱动绘制，而不是维护两套独立的测量与截图模型。
+
+页面所掌管的布局与绘制从不同步获取资源。缺失的资源会通过页面传输层加载，同时会在导航/截图预热阶段以及后续渲染器缺失资源时检查 URL 屏蔽规则。仅依赖 DOM 的 `Page::screenshot` 回退路径（例如在 `Page::suspend_js` 之后）同样不发起任何网络请求：其缓存中不存在的外部图片与字体会保持不可用。当需要这些资源时，请在捕获前恢复页面并准备其资源。独立的 `obscura-render` 调用方则保留其原有的同步加载器行为。
+
+相关路径包括 `crates/obscura-browser/src/page.rs` 中的 `Page::screenshot_with_animation_sample` 和 `Page::render_resource_candidates`，`crates/obscura-js/src/runtime.rs` 中的 `ObscuraJsRuntime::take_render_resource_requests`，以及 `crates/obscura-render/src/paint.rs` 中的 `RenderResourceCache`。
+
+## 单个 V8 isolate
+
+一个进程中的所有页面共享同一个 V8 isolate。该 isolate 在设计上就是单线程的。`obscura_js::v8_lock::global()` 是一个 `tokio::sync::Mutex`，用于串行化 V8 工作。想要运行 JS 的处理器必须先获取该锁：
+
+```rust
+let _guard = obscura_js::v8_lock::global().lock().await;
+page.evaluate(expr).await
+```
+
+分发器将长时间运行的操作（导航、eval）通过 `server.rs` 中的 `process_with_interception` 路由，它会将工作派生到 tokio `LocalSet` 上，并释放分发器以继续处理其他 CDP 消息。
+
+这正是来自多个并发客户端的 `Target.createTarget` 能够正常工作的原因：每个 `newPage` 立即返回，而实际的导航在派生出的任务中运行。
+
+## 子框架
+
+`iframe srcdoc` 使用原生的子 realm 与文档，而不是父 DOM 中的一份副本。其 URL 为 `about:srcdoc`；相对 URL 继承创建者的 document base，而未加沙箱的 Web Storage 使用创建者的源（origin）。`srcdoc` 的优先级高于 `src`，包括空值的情况。解析器输入、已连接的 `innerHTML`、属性/特性变更与移除都走同一条加载路径。被替换或分离的文档会在过期加载有机会运行之前退役。iframe 的 `load` 事件在经典作者脚本之后触达。
+
+导航作为投递的任务运行，位于微任务之后。解析使用 srcdoc 标准模式，无需 doctype，并遵循脚本被禁用时的 `noscript` 内容。
+
+带沙箱的 `srcdoc` 会强制执行不透明文档访问限制与脚本禁用，包括对嵌套框架的继承性限制。这并未实现全部 HTML 沙箱策略。框架模块脚本仍不受支持。
+
+子框架的 CDP 求值路由与 iframe 内容合成仍是两个独立的兼容性缺口；加载文档并不代表支持 Playwright 的 frame 定位器或 iframe 截图的保真度。
+
+## 健壮性
+
+单个页面无法挂起或导致进程崩溃。`obscura-js/runtime.rs` 提供了一个 V8 终止看门狗（`arm_watchdog`、`run_event_loop_bounded`），当同步工作超出预算时，它会从另一个线程终止该 isolate，因为 `tokio::time::timeout` 无法抢占同步执行的 V8。它为加载后的稳定等待、导航事件循环泵以及 `--eval` 设定了边界。
+
+完整的脚本阶段受 `OBSCURA_SCRIPT_DEADLINE_MS` 限制；增强模块拥有更短的、按模块计的图加载/求值预算，由 `OBSCURA_MODULE_BUDGET_MS` 控制，而挂载空 SPA 外壳的模块则可获得完整的脚本截止时间。`obscura-js/cdp_watchdog.rs` 是分发器在每条 CDP 命令前后武装的单一共享看门狗，因此失控的页面无法一直持有 V8 锁从而卡死其他会话（可通过 `OBSCURA_CDP_COMMAND_TIMEOUT_MS` 调整）。
+
+`op_dom` 被包在 `catch_unwind` 中，因此 DOM 操作的 panic 会退化为 null 结果，而不会通过 V8 的 FFI 栈帧导致进程中止；同时 `obscura-dom/tree.rs` 会拒绝会导致树遍历无限循环的循环式重挂父节点。
+
+脚本发起的 `fetch()`/XHR 与模块网络请求都受超时限制（`OBSCURA_FETCH_TIMEOUT_MS`），而一次性 `fetch` CLI 还拥有进程级的硬性截止时间作为最后兜底。
+
+## JS 桥接
+
+`obscura-js/js/bootstrap.js` 提供浏览器全局对象：`document`、`window`、`navigator`、`location`、各类 observer、fetch、indexedDB 等。`obscura-js/src/ops.rs` 注册 bootstrap 所调用的 Rust ops：
+
+```js
+Deno.core.ops.op_dom('insert_before', parentNid, refNid, newNid);
+```
+
+添加 Web API 通常意味着：
+
+1. 在 `bootstrap.js` 中编写暴露该 API 表面的 JS shim。
+2. 在 `ops.rs` 中编写执行副作用（DOM 变更、fetch、crypto）的 Rust op。
+3. 在 `build_extension()` 中注册该 op。
+
+实战示例：[添加 CDP 方法或 Web API](/contributing/adding-cdp-method/)。
+
+## 经典 Web Worker
+
+JS shim 会执行每个经典 Worker 源码一次，并保留其消息处理器与词法状态。裸的 `onmessage` 赋值作用于 worker 作用域，而在源码加载前投递的消息会被排队，直到初始化完成。终止 worker 会丢弃待处理的消息。
+
+Worker 仍在页面运行时内模拟，而不是独立的 V8 isolate 或 OS 线程。这不是一个完整的 WorkerGlobalScope 实现。
+
+## CDP 会话模型
+
+每个 CDP 客户端连接会附着到一个或多个目标上。会话 ID 为 `"{targetId}-session"`。分发器根据传入帧中的 `sessionId` 将其路由到正确的 `Page`。
+
+目标由 `Target.createTarget` 创建。关闭 WebSocket 会解除所有会话，但页面会继续运行。
+
+## 生命周期
+
+生命周期事件由 `obscura-browser/lifecycle.rs` 在页面转换时发出：
+
+```
+init → commit → domcontentloaded → load → networkidle2 → networkidle0
+```
+
+`Page.navigate` 上的 `waitUntil` 会阻塞直到达到所请求的级别。Puppeteer / Playwright 的 `goto` 则在客户端根据相匹配的 `Page.lifecycleEvent` 来 resolve。
+
+## 存储
+
+`--storage-dir` 会将 cookie 持久化到 `cookies.json`，将 `localStorage` 持久化到 `localStorage/<origin>-<digest>.json`：在进程启动时读取，在每次有变更的导航之后以及优雅关闭时写入。`sessionStorage` 以源为键，仅存在于内存中，按标签页隔离。
+
+## 隐身模式
+
+`--stealth` 会将默认的 `reqwest` 客户端替换为 `obscura-net/wreq_client.rs`，后者会呈现真实浏览器的 TLS ClientHello、ALPN 与密码套件顺序（是一份一致的 Chrome 指纹，而非随机化的指纹），从而使 TLS 层与 User-Agent 及 JS 表面保持一致。它还会在任何请求离开进程之前应用内置的追踪器屏蔽列表。
+
+脚本发起的 `fetch()`/XHR 走同一个隐身客户端，因此子资源请求携带与导航相同的指纹。`--stealth` 是一个全局 CLI 标志，适用于 `fetch`、`serve`、`scrape` 与 `mcp`。
+
+## 工作区约定
+
+- 每一层一个 crate。跨 crate 调用应通过上层进行，而不是横向调用。
+- 所有异步都是 `tokio` 加一个 `LocalSet`，因为 V8 是 `!Send`。
+- 所有 DOM 操作都通过 `op_dom` 进行，以保持 JS/Rust 边界窄小。

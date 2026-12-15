@@ -1,0 +1,106 @@
+---
+title: "配置隐身模式与代理"
+description: "如何启用隐身模式、配置 HTTP/SOCKS5 代理与自定义 User-Agent，并调整浏览器身份、时区和地理位置以保持一致。"
+---
+
+## 隐身模式
+
+```bash
+obscura fetch https://example.com --stealth
+obscura serve --stealth
+obscura scrape url1 url2 --stealth
+obscura mcp --stealth
+```
+
+`--stealth` 是全局标志，因此放在子命令之前或之后都可以，并作用于 `fetch`、`serve`、`scrape` 和 `mcp`。在 `scrape` 运行中，每个 worker 都会继承它。
+
+`--stealth` 会改变以下行为：
+
+- 使用 wreq HTTP 客户端，并采用与浏览器一致的 TLS 指纹（ClientHello、ALPN、密码套件顺序）。
+- 加载跟踪器拦截列表，丢弃发往已知分析与指纹采集端点的请求。
+- 内置 webpki 根证书，而不是依赖系统证书库。
+
+这需要包含 stealth 特性的构建。带渲染功能请使用 `-stealth` 归档，不带渲染功能请使用 `-no-render-stealth` 归档。如果要自行构建带渲染的版本：
+
+```bash
+cargo build --release -p obscura-cli --bins --features render,stealth
+```
+
+如要排除渲染功能，使用 `cargo build --release -p obscura-cli --bins --no-default-features --features stealth`。
+
+## 隐身模式能应对的情况
+
+- 检查 TLS 指纹或 User-Agent 的基础机器人检测。
+- 依赖第三方分析服务可访问的站点。
+
+## 隐身模式无法应对的情况
+
+- Cloudflare 的交互式挑战。
+- Datadome 和 Akamai 机器人管理器的主动挑战。
+- 各类 CAPTCHA。
+- 基于 IP 的速率限制（请使用代理）。
+- **被动式 TCP/IP 协议栈指纹识别。** 检查原始 SYN 报文（tcp_options 顺序、窗口大小、窗口缩放、ip_id）的分类器即使在 TLS 与 HTTP 层完全一致时也能区分 Linux 与 macOS，因为这些字段由操作系统内核设置，而不是由 Obscura 设置。同一个二进制文件在 Linux 上（`tcp_options: "M1460,S,T,N,W10"`，窗口 64240）与在 macOS 上（`tcp_options: "M1460,N,W6,N,N,T,S,E,E"`，窗口 65535）会产生不同的被动指纹。Obscura 运行在用户态，无法覆盖这些内核默认值。如果关心 TCP/IP 被动检测，请在具备所需内核的主机或虚拟机上运行 Obscura，或者让连接经由呈现目标 TCP 栈特征的代理转发。
+
+## 代理
+
+HTTP 代理：
+
+```bash
+obscura fetch https://example.com --proxy http://proxy.example.com:8080
+obscura serve --proxy http://proxy.example.com:8080
+```
+
+带认证：
+
+```bash
+obscura fetch https://example.com --proxy http://user:pass@proxy.example.com:8080
+```
+
+SOCKS5：
+
+```bash
+obscura fetch https://example.com --proxy socks5://proxy.example.com:1080
+```
+
+## 自定义 User-Agent
+
+```bash
+obscura fetch https://example.com --user-agent "Mozilla/5.0 (...) ..."
+obscura serve --user-agent "Mozilla/5.0 (...) ..."
+```
+
+默认档案使用 Windows Chrome 的身份。`--user-agent` 只覆盖 User-Agent，不会改变宿主操作系统或 TLS 档案。
+
+## 浏览器档案、时区与地理位置
+
+引擎会呈现内置浏览器档案池中的一个真实档案（Windows 与 macOS 混合，均为较新的 Chrome 版本）。每个档案都让 `navigator.platform`、`navigator.userAgentData`（平台与平台版本）以及 UA 字符串保持内部一致，因此站点进行指纹采集的各个表面彼此吻合。这些档案中没有 GPU 渲染器：`canvas.getContext('webgl')` 返回 `null`，因此页面根本无法读取渲染器字符串。
+
+默认使用单一固定的档案。同一个 IP 循环切换不同身份本身就是一种信号，因此轮换是可选开启的：
+
+```bash
+OBSCURA_PROFILE=2 obscura serve          # 按索引固定使用某个档案
+OBSCURA_ROTATE_PROFILE=1 obscura serve   # 每个浏览器上下文随机使用一个档案
+```
+
+时区由进程所在时区驱动，因此 `Date`（`getTimezoneOffset`、`toString`）与 `Intl.DateTimeFormat` 会报告同一地区。默认为 `Europe/Berlin`；请将其设置为与出口 IP 匹配的值：
+
+```bash
+OBSCURA_TIMEZONE=America/New_York obscura serve
+```
+
+`navigator.geolocation` 会报告可配置的坐标。以 `lat,lon` 形式设置，并让其与时区、代理地区保持一致：
+
+```bash
+OBSCURA_GEOLOCATION="40.7128,-74.0060" obscura serve
+```
+
+请保持这些配置彼此对齐。轮换出来或不匹配的档案并没有与之匹配的 TLS 或时区指纹，因此当你固定了代理地区或 TLS 指纹时，请关闭轮换，并把时区和地理位置设为同一地区。完整清单参见[环境变量](/reference/environment-variables/)。
+
+## 组合使用
+
+```bash
+obscura serve \
+  --stealth \
+  --proxy http://user:pass@proxy.example.com:8080 \
+  --user-agent "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ..."
+```

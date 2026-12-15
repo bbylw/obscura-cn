@@ -1,0 +1,99 @@
+---
+title: "提取数据"
+description: "用 --dump 以 html、text、markdown、links、assets、original 和 cookies 等格式提取页面数据。"
+---
+
+`--dump` 会格式化页面输出，而不会执行 JavaScript。
+
+```bash
+obscura fetch https://example.com --dump html
+obscura fetch https://example.com --dump text
+obscura fetch https://example.com --dump markdown
+obscura fetch https://example.com --dump links
+obscura fetch https://example.com --dump assets
+obscura fetch https://example.com --dump original
+obscura fetch https://example.com --dump cookies
+```
+
+## `html`
+
+JavaScript 执行后的渲染 HTML。默认值。
+
+```bash
+obscura fetch https://news.ycombinator.com --dump html > hn.html
+```
+
+## `text`
+
+纯文本。不含标记。
+
+```bash
+obscura fetch 'https://en.wikipedia.org/wiki/Rust_(programming_language)' --dump text
+```
+
+## `markdown`
+
+Markdown 转换：标题、列表、链接、代码块、图片。
+
+```bash
+obscura fetch https://docs.example.com/page --dump markdown > page.md
+```
+
+## `links`
+
+页面中的链接，每行一个。每行包含解析后的 URL，如果存在，则再跟一个制表符和链接文本。
+
+```bash
+obscura fetch https://example.com --dump links
+```
+
+## `assets`
+
+每个外部资源（样式表、脚本、图片、字体、iframe），以及页面通过 `fetch()`/XHR 请求的 URL，每行一个 JSON 对象。
+
+```bash
+obscura fetch https://example.com --dump assets
+```
+
+## `original`
+
+原始 HTTP 响应体，包括二进制内容。这会绕过 HTML 解析和 JavaScript 执行。
+
+```bash
+obscura fetch https://my-spa.example --dump original > before.html
+obscura fetch https://my-spa.example --dump html     > after.html
+diff before.html after.html
+```
+
+## `cookies`
+
+以 JSON 数组形式列出 cookie jar 中的所有 cookie，包括 `document.cookie` 无法看到的 HttpOnly cookie。适用于捕获反机器人挑战设置的会话令牌。
+
+```bash
+obscura fetch https://example.com --dump cookies
+```
+
+## 配合 `--wait-until`
+
+`--dump` 在等待条件满足后运行：
+
+```bash
+obscura fetch https://my-spa.example --wait-until load --dump markdown
+```
+
+## 管道与重定向
+
+```bash
+obscura fetch https://example.com --dump markdown > example.md
+obscura fetch https://example.com --dump text --quiet | wc -w
+```
+
+## 阅读器库
+
+加载 [Mozilla Readability](https://github.com/mozilla/readability) 这类阅读器库之后，在文档克隆上运行它，以保持页面不变：
+
+```javascript
+const article = new Readability(document.cloneNode(true)).parse();
+```
+
+Obscura 不内置 Readability。请在求值此表达式之前，通过你的自动化客户端提供该库。文档克隆会保留元数据和实时表单控件状态。属性克隆会保留其值和命名空间。`DOMParser` 的 HTML 文档保留文档结构和根属性，继承解析器的文档 URL，且不执行脚本。XML 解析仍使用现有的受限 XML 实现。

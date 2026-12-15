@@ -1,0 +1,173 @@
+---
+title: "测试与调试"
+description: "Obscura 的测试与调试指南：测试套件与快速编辑/测试循环、CDP 一致性测试、日志、手动驱动 CDP 服务器、常见故障模式、复现用户缺陷报告以及性能分析。"
+---
+
+## 测试套件
+
+### Rust 单元测试与集成测试
+
+```bash
+cargo nextest run --release --features render --no-fail-fast
+```
+
+限定到某个 crate：
+
+```bash
+cargo nextest run --release --features render -p obscura-cdp
+cargo nextest run --release --features render -p obscura-browser
+```
+
+按名称运行，同时选择 crate 与测试目标：
+
+```bash
+env CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 cargo nextest run --release --features render -p obscura-js --lib completed_scripts_do_not_wait_for_watchdog_deadline
+```
+
+请使用 `cargo nextest`，而不是 `cargo test`。运行时测试需要进程隔离，以保持 V8 运行时状态的隔离。渲染测试必须在 release 模式下运行；debug 构建不能作为保真度或性能的判据。
+
+### 快速编辑/测试循环 {#fast-edittest-loop}
+
+对于运行时单元测试，`test-js` Cargo 别名只为 `obscura-js` 开启增量编译，保留 release 优化并复用依赖：
+
+```bash
+env -u CARGO_INCREMENTAL CARGO_BUILD_JOBS=2 cargo test-js -E 'test(classic_script_url_is_dynamic_import_referrer)'
+```
+
+首次调用会预热一个额外的编译器缓存。之后的源代码修改会复用它。请取消 `CARGO_INCREMENTAL` 的设置：导出的 `0` 会覆盖该别名的包级设置。这是一个本地反馈命令，不是生产基准构建。开启增量编译后，Cargo 默认为更多的代码生成单元，因此不要把它的计时当作性能证据。全局 release 设置没有任何变化。
+
+对于其他 crate，请在应用测试名称过滤器之前先选择受影响的二进制。CDP 集成测试共享一个二进制；请在其中选择一个模块：
+
+```bash
+env CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 cargo nextest run --release --features render -p obscura-cdp --test integration -E 'test(page_frame_contract::)'
+```
+
+`-p` 选择包；`--lib` 或 `--test NAME` 选择要编译的二进制。裸测试名称或 `-E` 过滤的是测试执行，而不是 Cargo 的构建目标集合。在迭代过程中请保持相同的包/特性组合。工作区测试与 CLI 可能解析到不同的依赖特性，从而需要不同的引擎产物。不要仅仅为了统一这些产物而启用额外的生产特性。
+
+每次编辑后运行聚焦的复现用例。在稳定的候选版本上，运行完整的 release nextest 关卡、来自 `AGENTS.md` 的精确 CLI 构建和障碍测试，以及在适用时的渲染/隐身验证。不要在每一个红/绿步骤都重复整个关卡，但在宣称某个候选版本已验证时也不要省略它。
+
+对于构建归因，可在 Cargo 或 nextest 后追加 `--timings`；然后检查 `target/cargo-timings/`。请保留缓存：避免执行 `cargo clean`、更改 Rust flags，或切换 profile，除非这些更改是有意为之。增量缓存会占用额外的磁盘空间。参见 Cargo 的 [profile 设置](https://doc.rust-lang.org/cargo/reference/profiles.html)和 nextest 的[目标选择](https://nexte.st/docs/running/)。
+
+### CDP 一致性测试
+
+`crates/obscura-cdp/tests/*.rs` 通过真实的 `dispatch` 调用和进程内 HTTP 服务器端到端地验证 CDP 方法。`integration.rs` 把这些文件注册为一个二进制中的多个模块，以避免重复链接浏览器引擎。Nextest 仍然会在各自的进程中运行每个测试。请把新文件注册到它的 `integration_tests!` 列表中；如果遗漏了同级的 Rust 测试文件，会有守卫检查失败。
+
+旧的 `--test FILE` 命令变为 `--test integration -E 'test(FILE::)'`。其代价是编辑一个 CDP 测试文件会重新构建共享的测试二进制；这次合并针对的是引擎改动导致的重新构建扩散和产物重复。
+
+模式：
+
+```rust
+#[tokio::test(flavor = "current_thread")]
+async fn my_test() {
+    std::env::set_var("OBSCURA_ALLOW_PRIVATE_NETWORK", "1");
+    let url = serve_once().await;
+    let mut ctx = CdpContext::new();
+    let page_id = ctx.create_page();
+    let session_id = "session-1";
+    ctx.sessions.insert(session_id.to_string(), page_id.clone());
+    cdp(&mut ctx, 1, "Page.navigate", json!({"url": url}), session_id).await;
+    // assertions
+}
+```
+
+`serve_once` 和 `cdp` 辅助函数在一致性测试之间被复制使用；请复用它们。
+
+## 日志
+
+```bash
+RUST_LOG=obscura=info  obscura serve
+RUST_LOG=obscura=debug obscura serve
+RUST_LOG=obscura_cdp=trace,obscura_browser=debug obscura serve
+```
+
+日志输出到 stderr。
+
+除非 `RUST_LOG` 提供了过滤器，否则 `--verbose` 会选择 debug 级别日志。默认过滤器为 `warn`；`--quiet` 选择 `off`。
+
+## 手动驱动 CDP 服务器
+
+```bash
+obscura serve --port 9222 --verbose
+```
+
+在另一个 shell 中：
+
+```bash
+wscat -c ws://127.0.0.1:9222
+> {"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}
+> {"id":2,"method":"Target.attachToTarget","params":{"targetId":"...","flatten":true}}
+> {"id":3,"sessionId":"<returned sessionId>","method":"Page.navigate","params":{"url":"https://example.com"}}
+> {"id":4,"sessionId":"<returned sessionId>","method":"Runtime.evaluate","params":{"expression":"document.title"}}
+```
+
+使用命令 1 返回的 `targetId` 和命令 2 返回的 `sessionId`。在收到每个响应后再逐个发送下一条命令。
+
+## 常见故障模式
+
+### JavaScript 行为与当前 bootstrap 源码不一致
+
+运行时嵌入的是生成的 V8 快照，而不是直接使用 `bootstrap.js`。即使 Rust 操作符已是最新，还原后的构建产物也可能包含较旧的快照。在更改引擎行为之前，请先确认二进制的依赖文件（位于 `target/release/deps/` 下）实际引用的是哪一个 `OBSCURA_SNAPSHOT.bin`。
+
+要在保留依赖缓存的同时重新生成快照：
+
+```bash
+touch crates/obscura-js/js/bootstrap.js
+env CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 cargo build --release -p obscura-cli --bins --features render
+```
+
+然后重新运行失败的 nextest 命令，它会根据需要重新构建自己那份特定特性的快照。不要在修订版本之间或不同特性配置之间复制生成的快照。
+
+### `Target.createTarget timed out`
+
+调度器中的锁竞争。在当前 main 上不应发生。如果确实发生了，请以 `RUST_LOG=obscura_cdp=trace` 运行，查找在长时间 await 期间持有 `v8_lock` 的处理函数。
+
+### Puppeteer 中 `page.goto()` 返回 `null`
+
+意味着主文档的 `Network.requestWillBeSent` 未以 `requestId == loaderId` 的形式到达。请检查 `crates/obscura-cdp/src/domains/page.rs` 中的 `do_navigate`。
+
+### `Cannot find context with specified id`
+
+Playwright 的本地上下文计数器与服务器的 `valid_context_ids` 不一致。每次导航都必须分配一个新的 `executionContextId`。检查是否每次导航都调用了 `ctx.next_isolated_context()`。
+
+### `V8_Fatal: heap->isolate() == Isolate::TryGetCurrent()`
+
+两个页面试图并发使用 V8。`v8_lock` 被绕过了，或者某个处理函数在进入另一个 isolate 时挂起了一个 JS 运行时。请搜索锁之外对 `JsRuntime` 的直接访问。
+
+### 测试挂起
+
+某个处理函数正在等待永远不会完成的事情。请以 `RUST_LOG=obscura=trace` 运行，并检查挂起前的最后一行日志。
+
+## 复现用户缺陷报告
+
+在受影响的 crate 中添加一个回归测试。在修改实现之前先复现该故障，然后运行聚焦的 release 模式 nextest 目标。对于 Puppeteer / Playwright 的缺陷报告，用户的复现脚本通常可以直接拿来用。请把临时脚本保存在仓库之外，用 `node` 运行它，然后在受影响的 crate 的 `tests/` 目录下添加一个回归测试。
+
+### 渲染回归
+
+从已提交的确定性测试样本开始，然后在页面顶部和底部使用代表性真实站点套件：
+
+```bash
+RUN_ROOT="$(mktemp -d)"
+OBSCURA_BIN=./target/release/obscura render-repros/run.sh "$RUN_ROOT/fixtures"
+OBSCURA_BIN=./target/release/obscura render-repros/representative-suite/run.sh "$RUN_ROOT/top"
+OBSCURA_BIN=./target/release/obscura render-repros/representative-suite/run.sh "$RUN_ROOT/bottom" bottom
+```
+
+在生成成对截图时设置 `BASELINE_BIN` 或 `CHROMIUM_BIN`。请保持视口、user agent、稳定策略、滚动位置、动画采样点和截取边界完全一致。像素距离分数只是一个回归警戒线，而不是最终裁决：请确认两个引擎都成功执行并产生了非空白输出，然后检查缺失资源、几何布局、结构边缘，以及一个缩减后的测试样本。不要添加针对特定主机名的渲染分支。
+
+## 性能分析
+
+用 `perf` 和火焰图分析 CPU：
+
+```bash
+cargo build --release -p obscura-cli --bins --features render
+perf record -F 99 -g -- ./target/release/obscura fetch https://heavy-spa.example
+perf script | flamegraph.pl > flame.svg
+```
+
+用 heaptrack 分析内存：
+
+```bash
+heaptrack ./target/release/obscura serve
+```
+
+检查 Tokio 任务需要同时在本地分析构建中添加 `console-subscriber` 初始化和 Tokio 的 `tracing` 特性。`tokio-console` 无法附加到默认二进制上。

@@ -1,0 +1,204 @@
+---
+title: "CLI 参考"
+description: "Obscura 命令行工具的完整参考，涵盖全局选项、fetch、serve、webdriver、scrape、mcp、identity 等子命令，以及 worker 的导航命令与响应格式。"
+---
+
+## `obscura`
+
+`--verbose`、`--proxy`、`--stealth`、`--platform`、`--obey-robots`、`--user-agent` 和 `--allow-private-network` 放在子命令之前或之后都可以生效。`--obey-robots` 适用于 `fetch` 和 `scrape`。`--port` 需要放在 `serve`、`webdriver` 或 `mcp` 之后；当没有给出子命令时，顶层的端口用于选择 CDP 端口。
+
+`--storage-dir` 可以放在 `serve`、`webdriver` 或 `fetch` 之前，也可以放在 `serve` 或 `fetch` 之后。两个位置都设置时，以子命令处的值为准。`mcp` 通过 `OBSCURA_STORAGE_DIR` 读取顶层的值。多 worker 的 `serve` 目前还不会把该目录转发给它的 worker。`--v8-flags` 需要放在子命令之前。
+
+```
+-v, --verbose                启用调试日志
+-p, --port <PORT>            CDP 端口（默认 9222）
+    --proxy <URL>            HTTP 或 SOCKS5 代理
+    --stealth                一致的浏览器指纹 + 跟踪器拦截
+    --platform <PLATFORM>    隐身身份的 OS：windows、macos、linux 或 host
+                             （默认：windows）
+    --obey-robots            遵守 robots.txt
+    --user-agent <UA>        覆盖 User-Agent
+    --storage-dir <DIR>      持久化的 cookies 与 localStorage
+    --identity <NAME>        使用已保存的身份（全局）
+    --allow-private-network  允许回环 / RFC1918 / 链路本地地址
+    --v8-flags <FLAGS>       原始 V8 参数，在启动时应用
+-h, --help                   帮助
+-V, --version                版本
+```
+
+`--platform` 决定 `--stealth` 身份所声明的操作系统族：User-Agent、client hints、HTTP/2 指纹和 `navigator` 都会与其保持一致。它适用于 `fetch`、`serve`、`scrape`、`mcp` 以及不带子命令的 CDP 命令。默认值是 Windows，也就是 `--stealth` 一直使用的身份；`host` 会选择该二进制文件所运行的操作系统族（身份始终是 x86_64）。`--user-agent` 覆盖只控制 UA 以及 client hints 和 `navigator` 中暴露的操作系统，不控制传输层配置。在非隐身构建中，该参数会被接受但不起作用。
+
+## `obscura fetch <URL>` {#obscura-fetch-url}
+
+加载一个 URL 并打印其内容或某个求值表达式的结果。
+
+```
+    --dump <FORMAT>          html | text | links | markdown | original | assets | cookies
+                             （默认 html）
+    --file <PATH>            从 URL 列表批量执行原始抓取；- 表示读取 stdin
+    --concurrency <N>        并行批量抓取数（默认 1；配合 --file 使用）
+    --storage-dir <DIR>      持久化的 cookies 与 localStorage
+    --selector <CSS>         等待某个 CSS 选择器出现；输出仍然覆盖整个页面
+    --wait <SECONDS>         加载后的固定延迟；省略时使用自适应等待（上限 5 秒）
+    --timeout <SECONDS>      导航超时（默认 30）
+    --wait-until <LEVEL>     domcontentloaded | load | networkidle2 | networkidle0
+                             （默认 load）
+    --user-agent <UA>        覆盖 User-Agent
+    --proxy <URL>            HTTP 或 SOCKS5 代理
+    --stealth                一致的浏览器指纹 + 跟踪器拦截（全局）
+-e, --eval <JS>              执行 JS，并以 JSON 形式打印结果
+-o, --output <FILE>          写入文件而不是 stdout
+-s, --screenshot <FILE>      将稳定后的页面截取为 PNG（单个 URL）
+-q, --quiet                  抑制日志，除非被 --verbose 或 RUST_LOG 覆盖
+-v, --verbose                启用调试日志
+```
+
+`--screenshot` 需要启用了渲染的构建。它默认使用 1280×720 的视口，并且可以与 `--eval` 组合使用；表达式会在截图之前执行，这在需要滚动或准备页面状态时很有用。该参数在 `--file` 批量模式下不可用。
+
+批量模式（`--file urls.txt`）会跳过空行和以 `#` 开头的行，抓取原始响应，并为每个 URL 输出一行 JSON 状态。如果需要对多个 URL 执行 JavaScript 求值，请使用 `scrape`。
+
+当省略 `--wait` 时，Obscura 会驱动计时器和异步任务，直到页面进入静止状态，上限为五秒。提供 `--wait N` 则改为请求固定的 N 秒延迟。`--timeout` 单独限定导航的时间。
+
+`--dump` 的取值：
+
+| 取值 | 输出 |
+| --- | --- |
+| `html` | 渲染后的 HTML（默认） |
+| `text` | 纯文本 |
+| `markdown` | Markdown 转换 |
+| `links` | 链接，以 URL 加可选的制表符分隔文本表示，每行一个 |
+| `assets` | 每个外部资源一行一个 JSON 对象（DOM 资源加上 `fetch()`/XHR 请求） |
+| `original` | 原始 HTTP 响应体（二进制安全，绕过引擎） |
+| `cookies` | cookies jar 中的所有 cookies，以 JSON 数组形式输出，包括 `document.cookie` 不可见的 HttpOnly cookies |
+
+## `obscura serve` {#obscura-serve}
+
+运行 CDP 服务器。Puppeteer 和 Playwright 通过 WebSocket 连接。
+
+```
+-p, --port <PORT>            CDP 端口（默认 9222）
+    --host <HOST>            绑定主机（默认 127.0.0.1）
+    --proxy <URL>            HTTP 或 SOCKS5 代理
+    --user-agent <UA>        覆盖 User-Agent
+    --stealth                一致的浏览器指纹 + 跟踪器拦截（全局）
+    --workers <N>            worker 进程数（默认 1）
+    --max-connections <N>    每个 worker 的活动 CDP 连接数（默认 128；0 表示拒绝连接）
+    --ready-file <PATH>      启动后发布绑定的地址（--workers 1）
+    --worker-max-connections <N>  处理 N 个 CDP 连接后回收该 worker（--workers > 1）
+    --worker-max-rss <MB>    常驻内存超过该值时回收 worker（Linux）
+    --worker-max-age <SECS>  经过该时长后回收 worker
+    --worker-drain-timeout <SECS>  让被替换的 worker 完成现有连接（默认 120）
+    --font-dir <DIR>         每个 worker 递归加载一次字体（可重复；渲染构建）
+    --allow-file-access      允许 CDP 客户端导航到 file:// URL
+    --storage-dir <DIR>      持久化的 cookies 与 localStorage
+    --allow-private-network  允许回环 / RFC1918 / 链路本地地址
+    --quiet                  抑制日志，除非被 --verbose 或 RUST_LOG 覆盖
+-v, --verbose                启用调试日志
+```
+
+默认端点是 `ws://127.0.0.1:9222`。`--host` 接受一个 IP 地址。使用 `--port 0` 时由操作系统选择端口；`--ready-file` 会在 V8 初始化之后记录绑定的地址。非回环绑定要求 `OBSCURA_CDP_TOKEN` 至少为 32 字节。参见 [CDP 身份认证](/quickstart/connect-puppeteer-playwright/#authentication)。
+
+## `obscura webdriver`（实验性） {#obscura-webdriver}
+
+使用 `cargo build --release -p obscura-cli --bin obscura --features webdriver` 构建，然后运行 `obscura webdriver --port 4444`。该特性默认关闭，并且包含渲染功能。HTTP 端点只绑定 `127.0.0.1`；Selenium 的 `webdriver.Remote` 客户端必须请求 `browserName: obscura`。
+
+这一初始版本支持单个活动会话、导航、title、CSS、tag-name、link-text 与 partial-link-text 查找（单个、多个以及嵌套）、活动元素、shadow-root 查找、元素文本、DOM 属性、原始类型的元素属性、元素矩形与计算后的 CSS 值、基础的 displayed、enabled 和 selected 状态、获取 tag name、清空文本输入框、textarea 和可编辑内容、输入、点击、带 JSON 和元素参数的同步脚本、超时以及视口截图。脚本结果仅限原始类型；对象和数组结果会返回 `unsupported operation`。会话在 10 分钟无活动后过期，最多可创建 4,096 个元素或 shadow-root ID。脚本和页面加载的默认值都是 30 秒；可接受的最大超时为 60 秒，不支持 `null` 超时。不支持 Grid、WebDriver BiDi 以及其他定位器策略。该端点不声称完全兼容 Selenium。displayed 状态这条路径使用原生 CSS 可见性与隐藏状态检查，而不是完整的 Selenium atom。文件输入、范围输入和颜色输入目前还无法通过 WebDriver 清空。
+
+## `obscura scrape [URLS]...` {#obscura-scrape-urls}
+
+在许多 URL 上并行运行同一个 JS 表达式。
+
+```
+-e, --eval <JS>              在每个页面上运行的 JS
+    --concurrency <N>        并行页面数（默认 10）
+    --format <FORMAT>        json 或制表符分隔的文本（默认 json）
+    --timeout <SECONDS>      每个 URL 的超时（默认 60）
+    --proxy <URL>            HTTP 或 SOCKS5 代理
+    --stealth                一致的浏览器指纹 + 跟踪器拦截（全局）
+    --allow-private-network  允许回环 / RFC1918 / 链路本地地址
+-q, --quiet                  抑制日志，除非被 --verbose 或 RUST_LOG 覆盖
+-v, --verbose                启用调试日志
+```
+
+`--stealth`、`--platform`、`--proxy` 和 `--allow-private-network` 是全局参数：它们在任何子命令之前或之后都有效，因此 `scrape` 运行中的每个 worker 也会继承隐身模式及其平台设置。
+
+`scrape` 只从参数接收 URL，不会从 stdin 读取它们。要抓取一个 URL 列表文件，请通过 `xargs` 传入：
+
+```bash
+xargs obscura scrape --eval "document.title" --concurrency 20 < urls.txt
+```
+
+请将 `obscura-worker` 与 `obscura` 可执行文件放在同一目录下。
+
+## `obscura mcp` {#obscura-mcp}
+
+将 Obscura 作为 MCP 服务器运行。
+
+```
+    --http                   使用 HTTP 传输而不是 stdio
+    --slim                   向 MCP 客户端公布精简的工具列表
+    --font-dir <DIR>         渲染前加载额外字体（可重复；渲染构建）
+    --host <HOST>            HTTP 绑定主机（默认 127.0.0.1）
+    --port <PORT>            HTTP 端口（默认 3000）
+    --proxy <URL>            HTTP 或 SOCKS5 代理
+    --user-agent <UA>        覆盖 User-Agent
+    --stealth                一致的浏览器指纹 + 跟踪器拦截（全局）
+    --allow-private-network  允许回环 / RFC1918 / 链路本地地址
+-v, --verbose                启用调试日志
+```
+
+`--host` 仅在配合 `--http` 时生效。默认的 `127.0.0.1` 让服务器保持只监听回环。非回环绑定要求设置 `OBSCURA_MCP_TOKEN`（至少 32 字节）；当基于浏览器的客户端需要访问时，还应使用 `OBSCURA_MCP_ALLOWED_ORIGINS`。
+
+默认传输方式是 stdio。参见[使用 MCP 服务器](/guides/mcp-server/)。
+
+`--slim` 只改变工具的发现过程。默认列表以及对其他工具的直接调用仍然可用；它不是访问控制设置。
+
+启用了渲染的构建会向 MCP 工具列表添加 `browser_screenshot` 和 `browser_pdf`。流式 screencast 通过 CDP 而不是 MCP 提供。
+
+## `obscura identity` {#obscura-identity}
+
+管理具名身份。每个身份保存一份设置及其默认存储目录，可通过全局 `--identity <NAME>` 使用。
+
+```
+add <NAME>                    创建一个身份（--force 会替换其设置）
+    --profile <N>             浏览器配置文件索引
+    --timezone <TZ>           IANA 时区
+    --geolocation <LAT,LON>   navigator.geolocation 坐标
+    --storage-dir <DIR>       存储位置（默认 <identity>/storage）
+    --fingerprint-seed <N>    持久化随机化的 JavaScript 指纹值
+                             同样接受全局的 --proxy、--user-agent、--stealth
+list                          列出身份
+show <NAME>                   打印设置与路径，密码字面量会被遮蔽
+remove <NAME>                 删除一个身份及其默认存储
+profiles                      列出内置浏览器配置文件
+```
+
+## Worker 导航响应
+
+`obscura-worker` 从 stdin 接受以换行分隔的 JSON 命令，并在 stdout 上为每条命令输出一个 JSON 响应。例如：
+
+```json
+{"cmd":"navigate","url":"https://example.com/"}
+```
+
+一次完成的导航会在原有的 title 和 URL 之外，额外包含最终文档的 HTTP 状态：
+
+```json
+{"ok":true,"result":{"title":"Example Domain","url":"https://example.com/","status":200}}
+```
+
+`status` 是主文档在重定向之后的最终 HTTP 响应码，而不是脚本、图片或子框架的响应码。404、503 这类 HTTP 错误仍然返回 `ok: true`：服务器已经响应，并且可以用 `dump_html`、`dump_text` 或 `evaluate` 检查该错误文档。没有 HTTP 响应的导航，例如 `about:blank`、`data:` URL，或在请求之前就被拦截的跟踪器，会返回 `status: null`。传输或导航失败仍然沿用现有的 `{"ok":false,"error":"..."}` 信封，且不带 `result` 对象。
+
+status 字段是新增的。导航时序以及其他 worker 命令均保持不变。
+
+## Worker 导航就绪状态
+
+`obscura-worker` 从 stdin 接受以换行分隔的 JSON 命令，并为每条命令向 stdout 写入一个响应。可以为每次导航选择就绪模式：
+
+```json
+{"cmd":"navigate","url":"https://example.com","waitUntil":"domcontentloaded"}
+```
+
+`waitUntil` 接受 `load`、`domcontentloaded`、`networkidle0` 或 `networkidle2`。省略它会保持现有的 `load` 默认值。该选项只对本次请求生效。无效的取值会返回 `ok: false` 的响应且不执行导航；worker 仍然可继续处理后续命令。
+
+这些模式使用的是现有的 `Page::navigate_with_wait` 行为。解析器脚本在所有模式下都会运行。网络空闲模式还会驱动事件循环，直到活动请求数分别保持在零个或两个以下并持续 500 毫秒，同时受引擎现有的五秒空闲截止时间限制。`domcontentloaded` 使用引擎的 DOM 就绪边界；它不会改变脚本执行或资源预热的语义。成功的响应保留其现有的 `title`、`url` 和 `status` 字段。

@@ -1,0 +1,20 @@
+---
+title: "CDP 媒体参考"
+description: "介绍 Emulation.setEmulatedMedia 对 prefers-color-scheme 与 prefers-reduced-motion 两个媒体偏好的模拟行为、作用范围和限制。"
+---
+
+`Emulation.setEmulatedMedia` 在其 `features` 数组中接受 `prefers-color-scheme` 和 `prefers-reduced-motion`：
+
+```json
+{"features":[{"name":"prefers-color-scheme","value":"dark"},{"name":"prefers-reduced-motion","value":"reduce"}]}
+```
+
+颜色方案取值为 `dark`、`light`、`no-preference` 以及空字符串。后两者会恢复默认的浅色偏好；过时的 CSS 查询 `(prefers-color-scheme: no-preference)` 不会匹配。减少动态效果的取值为 `reduce`、`no-preference` 以及空字符串。
+
+传入的数组会同时替换这两个受支持的偏好。`features: []` 会清除两项覆盖。省略 `features` 同样会清除它们。无效的受支持取值或格式错误的 feature 条目会在改变页面状态之前返回错误。
+
+覆盖会跨导航保持，并作用于已存在和新创建的子文档。无论是否启用渲染，`matchMedia()` 结果和 change 事件都能正常工作。渲染版本还会更新 CSS 媒体选择、实时计算样式、几何布局、截图（包括临时的捕获视口），以及 PDF 打印布局所使用的偏好。
+
+Rust 的 `Page::set_media_preferences(reduce, dark)` 方法可以直接应用同一对偏好。
+
+此功能未实现触摸模拟，也未实现 CDP 的 `media` 参数。其他媒体特性保持其现有行为。CSS 的 `color-scheme` 属性与自动变暗独立于这个媒体查询覆盖。动态加载的 CSS 导入仍使用加载器现有的抓取时媒体过滤器；偏好变更不会重新抓取之前被该过滤器跳过的导入。

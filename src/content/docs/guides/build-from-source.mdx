@@ -1,0 +1,90 @@
+---
+title: "从源码构建"
+description: "编译 Obscura 的完整步骤：依赖要求、启用渲染与隐身特性的构建命令、旧系统上的 OpenSSL 处理以及测试运行方式。"
+---
+
+## 依赖要求
+
+- 当前稳定版 Rust（[rustup.rs](https://rustup.rs)）
+- C 编译器（gcc 或 clang）
+- 约 5 GB 可用磁盘空间（首次构建时会从源码编译 V8）
+
+构建时间取决于机器和缓存状态。Cargo 会复用未变更的依赖，但修改源码后的 release 构建仍可能需要大量的编译与链接工作。关于限定范围的增量运行时工作流，参见[快速编辑/测试循环](/contributing/testing-debugging/#fast-edittest-loop)。
+
+## 构建
+
+```bash
+git clone https://github.com/h4ckf0r0day/obscura.git
+cd obscura
+cargo build --release -p obscura-cli --bins --features render
+```
+
+二进制文件位于 `./target/release/obscura`。该构建产出包含几何计算、截图、屏幕录制和 PDF 导出的 release 二进制文件。
+
+## 渲染与隐身
+
+```bash
+cargo build --release -p obscura-cli --bins --features render,stealth
+```
+
+这是包含隐身 wreq/BoringSSL 传输层的完整渲染构建，具备一致的浏览器 TLS 指纹、浏览器身份保护和跟踪器拦截列表。参见[配置隐身模式与代理](/guides/stealth-and-proxies/)。
+
+## 不启用渲染
+
+```bash
+cargo build --release -p obscura-cli --bins --no-default-features
+cargo build --release -p obscura-cli --bins --no-default-features --features stealth
+```
+
+第二条命令保留隐身特性，同时排除布局、截图、屏幕录制和 PDF 导出。
+
+stealth 特性会构建 BoringSSL 并生成 Rust 绑定。除默认依赖之外，还需要安装 CMake、Clang 以及 libclang/LLVM 开发库。在 Ubuntu/Debian 上：
+
+```bash
+sudo apt-get install build-essential cmake clang libclang-dev llvm-dev
+```
+
+在 macOS 上，安装 Xcode Command Line Tools 和 CMake。在 Windows 上，安装 Visual Studio C++ Build Tools、CMake 和 LLVM/Clang。如果 bindgen 无法自动定位 `libclang`，请通过 `LIBCLANG_PATH` 提供包含 `libclang` 的目录。在安装了独立 Command Line Tools 的 macOS 26 上，Apple Clang 在编译 BoringSSL 时可能找不到 libc++。为该构建使用当前激活的 SDK：
+
+```bash
+SDK_PATH="$(xcrun --show-sdk-path)"
+SDKROOT="$SDK_PATH" CXXFLAGS="-isystem $SDK_PATH/usr/include/c++/v1" \
+  cargo build --release -p obscura-cli --bins --features render,stealth
+```
+
+## 旧系统上的 OpenSSL
+
+如果构建在内置（vendored）的 OpenSSL 上因 AVX-512 汇编错误而失败（在较旧的 VPS 主机上很常见）：
+
+```bash
+OPENSSL_NO_VENDOR=1 cargo build --release -p obscura-cli --bins --features render
+```
+
+这会改用系统自带的 OpenSSL。
+
+## 运行构建产物
+
+```bash
+./target/release/obscura --version
+./target/release/obscura fetch https://example.com --eval "document.title"
+```
+
+安装到系统范围内：
+
+```bash
+cargo install --path crates/obscura-cli --features render
+```
+
+## 测试
+
+```bash
+cargo nextest run --release --features render --no-fail-fast
+```
+
+CDP 集成测试注册在 `crates/obscura-cdp/tests/integration.rs` 中。用下面的命令运行它们：
+
+```bash
+cargo nextest run --release --features render -p obscura-cdp --test integration
+```
+
+使用 `cargo nextest`，而不是 `cargo test`：运行时测试需要进程隔离，以保持 V8 运行时状态彼此隔离。
