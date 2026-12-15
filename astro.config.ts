@@ -22,6 +22,7 @@ const nimbusConfig = defineNimbusConfig({
     items: [
       "index",
       "overview",
+      "readme",
       {
         label: "快速开始",
         icon: "ph:rocket-launch",
