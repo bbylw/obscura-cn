@@ -1,6 +1,6 @@
-# Obscura 中文文档
+# Obscura 文档站
 
-[Obscura](https://github.com/h4ckf0r0day/obscura) 中文文档站，内容根据上游 `README.md` 与 `wiki`（官方 `docs/` 镜像）翻译整理。网站使用 Nimbus（基于 Astro）和 pnpm 构建。
+[Obscura](https://github.com/h4ckf0r0day/obscura) 文档站，内容根据上游 `README.md` 与 `wiki`（官方 `docs/` 镜像）翻译整理。网站使用 Nimbus（基于 Astro）和 pnpm 构建。
 
 ## 技术栈
 

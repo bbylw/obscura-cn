@@ -87,17 +87,6 @@
   letter-spacing: -0.02em;
 }
 
-.lp-brand__tag {
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  border: 1px solid var(--nb-border);
-  color: var(--nb-muted-foreground);
-  font-size: 0.67rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
 .lp-nav {
   display: none;
   align-items: center;

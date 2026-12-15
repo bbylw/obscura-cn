@@ -12,12 +12,12 @@ const base = process.env.BASE_PATH ?? "/obscura-cn";
 
 const nimbusConfig = defineNimbusConfig({
   site,
-  title: "Obscura 中文文档",
+  title: "Obscura",
   description: "用 Rust 编写的开源无头浏览器，面向 AI 智能体与网页抓取。",
   locale: "zh-CN",
   homeLabel: "首页",
   github: "https://github.com/h4ckf0r0day/obscura",
-  socialImageAlt: "Obscura 中文文档",
+  socialImageAlt: "Obscura",
   sidebar: {
     items: [
       "index",

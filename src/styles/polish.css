@@ -62,16 +62,6 @@
   letter-spacing: -0.02em;
 }
 
-.docs-brand__tag {
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid var(--nb-border);
-  color: var(--nb-muted-foreground);
-  font-size: 0.64rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .docs-header__rule {
   width: 1px;
   height: 1.25rem;
@@ -138,7 +128,6 @@
 }
 
 @media (max-width: 580px) {
-  .docs-brand__tag,
   .docs-header__rule {
     display: none;
   }
