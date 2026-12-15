@@ -1,33 +1,52 @@
-# Obscura
+<p align="center">
+  <img src="https://raw.githubusercontent.com/h4ckf0r0day/obscura/main/assets/icon.png" alt="Obscura" width="80" />
+</p>
+<h2 align="center">Obscura</h2>
+<p align="center">
+  <a href="https://trendshift.io/repositories/25837?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-25837" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/25837/daily" alt="h4ckf0r0day/obscura | Trendshift" width="250" height="55" /></a>
+</p>
+<p align="center">
+  <a href="https://github.com/h4ckf0r0day/obscura/tree/main/docs"><img src="https://img.shields.io/badge/Docs-1a1a1a?style=for-the-badge" alt="文档" /></a>
+  <a href="https://obscura.sh"><img src="https://img.shields.io/badge/Website-1a1a1a?style=for-the-badge" alt="网站" /></a>
+  <a href="https://x.com/obscura_sh" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/TWITTER%20%2F%20X-1a1a1a?style=for-the-badge&amp;logo=x&amp;logoColor=white" alt="Obscura 的 Twitter/X" /></a>
+  <a href="https://cal.com/obscura/quick-chat"><img src="https://img.shields.io/badge/Book_a_Demo-1a1a1a?style=for-the-badge&amp;logo=googlecalendar&amp;logoColor=white" alt="预约演示" /></a>
+  <a href="https://github.com/h4ckf0r0day/obscura/releases"><img src="https://img.shields.io/badge/Releases-1a1a1a?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="发行版" /></a>
+</p>
+<p align="center">
+  <strong>面向 AI 智能体与网页抓取的开源无头浏览器。</strong><br />
+  轻量、隐身，使用 Rust 构建。
+</p>
+<h3 align="center">原生渲染，无需 Chromium 浏览器进程</h3>
+<p align="center">
+  直接使用 Obscura 截图、实时录制页面并导出 PDF。
+</p>
 
-> 上游 README 的中文翻译。代码、命令、参数和工具名称保持原样。
+---
 
-**面向 AI 智能体与网页抓取的开源无头浏览器。**
-轻量、隐身，使用 Rust 构建。
+Obscura 是一个用 Rust 编写的无头浏览器引擎，用于网页抓取和 AI 智能体自动化。它通过 V8 运行 JavaScript，并为 Puppeteer 和 Playwright 暴露 Chrome DevTools Protocol 端点。浏览器功能支持因构建而异。WebGL 预览版的限制见下文。
 
-### 原生渲染已到来。无需 Chromium。🎉
-
-直接使用 Obscura 截图、实时录制页面并导出 PDF。
-
-Obscura 是一个用 Rust 编写的无头浏览器引擎，专为网页抓取和 AI 智能体自动化而构建。它通过 V8 执行真实的 JavaScript，支持 Chrome DevTools Protocol，并且可以配合 Puppeteer 和 Playwright 作为无头 Chrome 的直接替代品。
-
-### 为什么选择 Obscura 而不是无头 Chrome？
-
-| 指标 | Obscura | 无头 Chrome |
-| --- | --- | --- |
-| 内存 | **30 MB** | 200+ MB |
-| 二进制大小 | **~70 MiB** | 300+ MB |
-| 反检测 | **内置** | 无 |
-| 页面加载 | **85 ms** | ~500 ms |
-| 启动 | **即时** | ~2s |
-| Puppeteer | **支持** | 支持 |
-| Playwright | **支持** | 支持 |
-
-**Obscura 启发了 Cloudflare Kitesurf 的首个原型**
-
-Cloudflare 在开发其新的智能体优先浏览器时，首先将 Obscura 移植到了 Workers。
-
-[阅读 Cloudflare 的工程故事](https://blog.cloudflare.com/kitesurf/)
+<table>
+  <tr>
+    <td width="90" align="center">
+      <a href="https://blog.cloudflare.com/kitesurf/">
+        <img
+          src="https://cdn.simpleicons.org/cloudflare/F38020"
+          alt="Cloudflare"
+          width="54"
+        />
+      </a>
+    </td>
+    <td>
+      <strong>Obscura 启发了 Cloudflare Kitesurf 的首个原型</strong>
+      <br />
+      Cloudflare 在开发其新的智能体优先浏览器时，首先将 Obscura 移植到了 Workers。
+      <br />
+      <a href="https://blog.cloudflare.com/kitesurf/">
+        阅读 Cloudflare 的工程故事
+      </a>
+    </td>
+  </tr>
+</table>
 
 ## Obscura Cloud
 
@@ -35,12 +54,15 @@ Cloudflare 在开发其新的智能体优先浏览器时，首先将 Obscura 移
 
 开源引擎保持 Apache-2.0 许可，功能完整。永不设置功能门槛。
 
-- [加入候补名单](https://tally.so/r/gDWzdD)
-- [预约演示](https://cal.com/obscura/quick-chat)
+**[加入候补名单](https://tally.so/r/gDWzdD)**
+<br />
+**[📅 预约演示](https://cal.com/obscura/quick-chat)**
 
 ### 开源支持
 
-Obscura 获得了 [Vercel 开源计划](https://vercel.com/open-source-program)的支持。
+<a href="https://vercel.com/open-source-program">
+  <img alt="Vercel 开源计划" src="https://vercel.com/oss/program-badge-2026.svg" />
+</a>
 
 ## 赞助商
 
@@ -48,24 +70,52 @@ Obscura 获得了 [Vercel 开源计划](https://vercel.com/open-source-program)�
 
 想要赞助？请发送邮件至 [hello@obscura.sh](mailto:hello@obscura.sh)。
 
-### NodeMaven
-
-[NodeMaven](https://go.nodemaven.com/obscurareadmeoctober) 是面向网页抓取和自动化的高效代理提供商，提供市场上高质量的 IP。
-
-**为什么选择 NodeMaven？**
-
-- 支持 ZIP 定位
-- 99.9% 可用性
-- IP 过滤：所有代理的欺诈评分低于 97%
-- 无需 KYC
-- 查看 NodeMaven 的新 GitHub 仓库，了解更多网页抓取和自动化方案：[https://github.com/nodemaven](https://github.com/nodemaven)
-- 免费实用工具：代理带宽检查器、元标签检查器、IP 查询等！
-
-🎁 **Obscura 用户专属优惠码：**
-
-- `OBSCURA35`：移动和住宅代理享 35% 折扣
-- `OBSCURA40`：ISP（静态）代理享 40% 折扣
-- `OBSCURA2X`：黑色星期五流量翻倍
+<table>
+  <tr>
+    <td width="200" align="center" valign="middle">
+      <a href="https://go.nodemaven.com/obscurareadmeoctober" target="_blank">
+        <img alt="NodeMaven" src="https://raw.githubusercontent.com/h4ckf0r0day/obscura/main/assets/sponsors/nodemaven4.png" width="180" />
+      </a>
+    </td>
+    <td valign="middle">
+      <a href="https://go.nodemaven.com/obscurareadmeoctober" target="_blank"><b>NodeMaven</b></a>：面向网页抓取和自动化的高效代理提供商，提供市场上高质量的 IP。<br /><br />
+      <b>为什么选择 <a href="https://go.nodemaven.com/obscurareadmeoctober" target="_blank">NodeMaven</a>？</b><br />
+      ZIP 定位<br />
+      99.9% 可用性<br />
+      IP 过滤：所有代理的欺诈评分低于 97%<br />
+      无需 KYC<br />
+      查看 Nodemaven 的新 GitHub，了解更多网页抓取和自动化方案 - <a href="https://github.com/nodemaven" target="_blank">https://github.com/nodemaven</a><br />
+      免费实用工具：代理带宽检查器、元标签检查器、IP 查询等！<br /><br />
+      🎁 <b>Obscura 用户专属优惠码：</b><br />
+      <b>OBSCURA35</b> - 移动和住宅代理享 35% 折扣<br />
+      <b>OBSCURA40</b> - ISP（静态）代理享 40% 折扣<br />
+      <b>OBSCURA2X</b> - 黑色星期五流量翻倍
+    </td>
+  </tr>
+  <tr>
+    <td width="200" align="center" valign="middle">
+      <a href="https://ipstar.io/?referrer=obscura" target="_blank">
+        <img alt="IPStar" src="https://raw.githubusercontent.com/h4ckf0r0day/obscura/main/assets/sponsors/ipstar2.png" width="180" />
+      </a>
+    </td>
+    <td valign="middle">
+      <a href="https://ipstar.io/?referrer=obscura" target="_blank"><b>IPStar</b></a>：专业的全球住宅 IP 代理解决方案提供商，适用于网页抓取、大规模跨区域下载、电商运营和自动化任务。<br /><br />
+      <b>为什么选择 <a href="https://ipstar.io/?referrer=obscura" target="_blank">IPStar</a>？</b><br />
+      超过 9,000 万个住宅 IP，覆盖 190 多个国家和地区<br />
+      100% 真实、合法来源的住宅 IP<br />
+      请求成功率高于 99.9%<br />
+      超高并发<br />
+      支持 SOCKS5 和 HTTP(S)<br />
+      价格实惠，流量永不过期<br /><br />
+      🎁 <b>专属优惠：</b><br />
+      动态住宅代理：低至 <b>$0.33/GB</b><br />
+      静态住宅代理：低至 <b>$0.60/IP</b><br />
+      充值最高可享 <b>8% 额外赠送</b><br />
+      预付钱包充值额外享 <b>5% 赠送</b><br /><br />
+      <a href="https://ipstar.io/?referrer=obscura" target="_blank"><b>访问 IPStar</b></a>
+    </td>
+  </tr>
+</table>
 
 ## 安装
 
@@ -104,11 +154,11 @@ tar xzf obscura-x86_64-macos.tar.gz
 或者，如果已安装 [Scoop](https://scoop.sh/)：
 
 ```powershell
-# 直接安装清单（此变更合并到 main 后可用）：
+# 直接安装清单：
 scoop install https://raw.githubusercontent.com/h4ckf0r0day/obscura/main/scoop/obscura.json
 ```
 
-无需 Chrome、Node.js 或任何依赖。发行归档同时包含 `obscura` 和 `obscura-worker`：手动安装 zip 时，应将二者放在同一目录，供并行 `scrape` 命令使用；Scoop 会自动处理位置（两个二进制文件都会放入应用目录，并在 PATH 中提供 shim）。
+标准归档无需安装 Chrome 或 Node.js。它们同时包含 `obscura` 和 `obscura-worker`：手动安装 zip 时，应将二者放在同一目录，供并行 `scrape` 命令使用；Scoop 会自动处理位置（两个二进制文件都会放入应用目录，并在 PATH 中提供 shim）。
 
 | 归档后缀 | 渲染 | 隐身传输 |
 | --- | --- | --- |
@@ -116,6 +166,8 @@ scoop install https://raw.githubusercontent.com/h4ckf0r0day/obscura/main/scoop/o
 | `-stealth` | 是 | 是 |
 | `-no-render` | 否 | 否 |
 | `-no-render-stealth` | 否 | 是 |
+
+单独的 Linux x86-64 WebGL 1 预览归档包含沙箱图形助手和捆绑的软件图形库。它需要 `bubblewrap` 和非特权用户命名空间；参见 [WebGL 预览指南](https://github.com/h4ckf0r0day/obscura/blob/main/docs/WebGL-preview.md)。标准归档不包含 WebGL。
 
 Scoop 安装会拉取默认变体（启用渲染，不启用隐身）。在 Windows 上需要隐身时，请手动下载 `-stealth` 归档。
 
@@ -130,9 +182,7 @@ docker run -d --name obscura -p 127.0.0.1:9222:9222 \
   h4ckf0r0day/obscura
 ```
 
-镜像位于 [Docker Hub](https://hub.docker.com/r/h4ckf0r0day/obscura)。基于 `distroless/cc:nonroot` 进行多阶段构建——没有 shell，没有包管理器，以 uid 65532 运行，压缩后约 57 MB。
-
-挂载的 `--storage-dir` 必须对 uid 65532 可写。请按上面的方式只发布到宿主机回环地址；`-p 9222:9222` 会将端口暴露到所有接口。
+镜像位于 [Docker Hub](https://hub.docker.com/r/h4ckf0r0day/obscura)。基于 `distroless/cc:nonroot` 进行多阶段构建——没有 shell，没有包管理器，以 uid 65532 运行，压缩后约 57 MB。挂载的 `--storage-dir` 必须对 uid 65532 可写。请按上面的方式只发布到宿主机回环地址；`-p 9222:9222` 会将端口暴露到所有接口。
 
 ### 从源码构建
 
@@ -153,9 +203,9 @@ cargo build --release -p obscura-cli --bins --no-default-features
 cargo build --release -p obscura-cli --bins --no-default-features --features stealth
 ```
 
-需要当前稳定版 Rust（[rustup.rs](https://rustup.rs)）。
+实验性的 Linux WebGL 1 源码构建见 [WebGL 预览](https://github.com/h4ckf0r0day/obscura/blob/main/docs/WebGL-preview.md)。它还需要辅助可执行文件和匹配的图形运行时；仅对 CLI 使用 `--features native-webgl` 还不够。
 
-首次构建约需 5 分钟（V8 会从源码编译，之后会使用缓存）。隐身构建还会编译 BoringSSL 并生成绑定，因此需要 CMake、Clang 以及 libclang/LLVM 开发库。在 Ubuntu/Debian 上：
+需要当前稳定版 Rust（[rustup.rs](https://rustup.rs)）。首次构建约需 5 分钟（V8 会从源码编译，之后会使用缓存）。隐身构建还会编译 BoringSSL 并生成绑定，因此需要 CMake、Clang 以及 libclang/LLVM 开发库。在 Ubuntu/Debian 上：
 
 ```bash
 sudo apt-get install build-essential cmake clang libclang-dev llvm-dev
@@ -365,9 +415,7 @@ Obscura 实现了 Chrome DevTools Protocol，用于兼容 Puppeteer 和 Playwrig
 
 Fetch 拦截会在传输前暂停匹配的主文档 HTTP 请求。提供响应会直接返回文档正文，不联系服务器；继续请求时的 URL、方法、正文和请求头覆盖仅对该请求生效。
 
-要下载大型资源而不产生一个巨大的 `Network.getResponseBody` 数据块，请调用 `Fetch.takeResponseBodyAsStream`，然后使用 `IO.read` / `IO.close` 分块读取。
-
-超过缓存上限（`OBSCURA_NETWORK_BODY_BUFFER_BYTES`，默认 2 MiB）的响应体不会被保留，因此在需要流式下载大型文件时请调高该上限。
+要下载大型资源而不产生一个巨大的 `Network.getResponseBody` 数据块，请调用 `Fetch.takeResponseBodyAsStream`，然后使用 `IO.read` / `IO.close` 分块读取。超过缓存上限（`OBSCURA_NETWORK_BODY_BUFFER_BYTES`，默认 2 MiB）的响应体不会被保留，因此在需要流式下载大型文件时请调高该上限。
 
 ## CLI 参考
 
@@ -381,9 +429,7 @@ obscura --v8-flags "--max-old-space-size=4096" fetch https://example.com
 
 ### 重型 SPA（脚本执行预算）
 
-Obscura 会为页面的脚本执行阶段设置上限，避免一个缓慢或卡住的页面拖住整个工作进程。默认预算为 30 秒；更快完成的页面会立即返回，因此该上限只影响持续运行的页面。在慢速网络上，非常重的 React/Vue/Angular SPA 可能需要更多启动时间才能发出数据请求。
-
-使用 `OBSCURA_SCRIPT_DEADLINE_MS`（毫秒）提高预算，并在 CDP 客户端中搭配相应的导航超时：
+Obscura 会为页面的脚本执行阶段设置上限，避免一个缓慢或卡住的页面拖住整个工作进程。默认预算为 30 秒；更快完成的页面会立即返回，因此该上限只影响持续运行的页面。在慢速网络上，非常重的 React/Vue/Angular SPA 可能需要更多启动时间才能发出数据请求。使用 `OBSCURA_SCRIPT_DEADLINE_MS`（毫秒）提高预算，并在 CDP 客户端中搭配相应的导航超时：
 
 ```bash
 OBSCURA_SCRIPT_DEADLINE_MS=60000 obscura serve --port 9222
@@ -412,13 +458,10 @@ OBSCURA_MODULE_BUDGET_MS=10000 obscura serve --port 9222
 | `--worker-max-age` | 关闭 | 工作进程运行超过此秒数后回收 |
 | `--worker-drain-timeout` | `120` | 被替换的工作进程在终止前可完成现有连接的秒数 |
 | `--font-dir` | — | 每个工作进程递归加载字体（可重复；渲染构建） |
-| `--obey-robots` | 关闭 | 遵守 robots.txt |
 
 使用多个工作进程时，退出的子进程会被回收并重启。新连接只会使用就绪的工作进程；如果没有就绪进程，负载均衡器会返回 HTTP 503。崩溃仍会关闭该工作进程的现有会话，客户端必须重新连接。
 
-`--worker-max-*` 选项会优雅地回收工作进程：先启动替代进程，新连接只进入替代进程，旧工作进程继续服务已有连接，直到连接关闭（或排空超时），然后退出。每次回收都会记录原因。
-
-工作进程错误会继续显示在 stderr 上。
+`--worker-max-*` 选项会优雅地回收工作进程：先启动替代进程，新连接只进入替代进程，旧工作进程继续服务已有连接，直到连接关闭（或排空超时），然后退出。每次回收都会记录原因。工作进程错误会继续显示在 stderr 上。
 
 ### `obscura fetch <URL>`
 
@@ -437,6 +480,16 @@ OBSCURA_MODULE_BUDGET_MS=10000 obscura serve --port 9222
 | `--output` | — | 将输出或 eval 结果写入文件 |
 | `--quiet` | 关闭 | 隐藏横幅 |
 | `--proxy` | — | 继承的全局 HTTP/SOCKS5 代理 URL |
+
+### `obscura fetch --file <path>`
+
+使用原始 HTTP 请求检查 URL 列表。每行提供一个 URL，或使用 `--file -` 从标准输入读取。空行和以 `#` 开头的行会被跳过。批量模式默认使用 `--dump original`，并且只接受该格式。
+
+```bash
+obscura fetch --file urls.txt --concurrency 4 --output results.ndjson
+```
+
+单个 URL 配合 `--dump original` 会写入响应体。批量模式会按输入顺序为每个 URL 写入一条 JSON 状态记录，输出到 stdout 或 `--output` 文件。HTTP 响应包含状态码和以字节为单位的响应体大小。请求错误包含 `error` 消息。需要渲染的批量输出请使用 `scrape`。
 
 ### `obscura scrape <URL...>`
 

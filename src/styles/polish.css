@@ -488,6 +488,15 @@
   background: color-mix(in oklch, var(--nb-card) 88%, transparent);
 }
 
+.docs-content p[align="center"] a {
+  display: inline-block;
+  margin: 0.15rem;
+}
+
+.docs-content p[align="center"] img[src*="img.shields.io"] {
+  display: inline-block;
+}
+
 .docs-content .nb-code-figure[data-nb-lang]:not(.nb-code-figure-titled)::before {
   display: none;
 }
