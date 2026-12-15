@@ -12,6 +12,7 @@
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 import BaseLayout from "./BaseLayout.astro";
 import Header from "@/components/Header.astro";
+import LandingHeader from "@/components/landing/LandingHeader.astro";
 import Logo from "@/components/Logo.astro";
 import { config } from "virtual:nimbus/config";
 import { Banner } from "@/components/ui/banner";
@@ -99,8 +100,9 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
 ---
 
 <BaseLayout title={title} description={description} noindex={noindex || draft} markdownUrl={markdownUrl} socialImage={socialImage} socialImageAlt={socialImageAlt} locale={locale} lastUpdated={lastUpdated} head={head} collection={collection} entryId={entryId}>
-  <div class="flex flex-col min-h-screen">
-    {hasHeader ? <slot name="header" /> : <Header collection={collection} entryId={entryId} showSidebar={showSidebar} />}
+  <div class:list={["flex flex-col min-h-screen", !isCustom && "docs-layout"]}>
+    {!isCustom && <div class="docs-progress" aria-hidden="true" data-docs-progress></div>}
+    {hasHeader ? <slot name="header" /> : isCustom ? <LandingHeader /> : <Header collection={collection} entryId={entryId} showSidebar={showSidebar} />}
 
     {isCustom ? (
       <main id="main-content" tabindex="-1" transition:name="nb-content" class="flex-1">
@@ -112,8 +114,8 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
           {/* The page's content comes first in source order, so agents and
               text readers reach it before the sidebar; `order-first` keeps
               the sidebar on the left. */}
-          <main id="main-content" tabindex="-1" transition:name="nb-content" class="flex-1 min-w-0">
-            <div class="mx-auto max-w-(--nb-content-max) px-4 md:px-6 pt-6 pb-12">
+          <main id="main-content" tabindex="-1" transition:name="nb-content" class="docs-main flex-1 min-w-0">
+            <div class="docs-main__inner mx-auto max-w-(--nb-content-max) px-4 md:px-6 pt-6 pb-12">
               {versionStatus?.isDeprecated && (
                 <Banner
                   variant="caution"
@@ -179,11 +181,19 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
                 )}
               </div>
               {hasPagination ? <slot name="pagination" /> : <Pagination prevNext={prevNext} />}
+              <footer class="docs-footer">
+                <span>Obscura 中文文档 · 非官方翻译，内容基于上游 Apache-2.0 项目。</span>
+                <div class="docs-footer__links">
+                  <a href={homeHref}>返回首页</a>
+                  <a href="https://github.com/h4ckf0r0day/obscura" target="_blank" rel="noopener noreferrer">上游仓库 ↗</a>
+                  <a href={withBase("/llms.txt", import.meta.env.BASE_URL)}>llms.txt</a>
+                </div>
+              </footer>
             </div>
           </main>
 
           {showSidebar && (
-            <aside id="desktop-sidebar" aria-label="Sidebar" data-nb-desktop-sidebar class="order-first hidden md:flex w-60 lg:w-(--nb-sidebar-width) shrink-0 border-e border-border bg-background sticky top-(--nb-header-height) h-[calc(100vh-var(--nb-header-height))] flex-col relative">
+            <aside id="desktop-sidebar" aria-label="文档导航" data-nb-desktop-sidebar class="docs-sidebar order-first hidden md:flex w-60 lg:w-(--nb-sidebar-width) shrink-0 border-e border-border bg-background sticky top-(--nb-header-height) h-[calc(100vh-var(--nb-header-height))] flex-col relative">
               {/* One tree per page: this node moves into the mobile drawer
                   while it is open and comes back on close. It owns the
                   scroll, so open-group and scroll state follow it. */}
@@ -191,7 +201,11 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
                 {hasSidebar ? (
                   <slot name="sidebar" />
                 ) : (
-                  <nav aria-label="Documentation" class="px-4 pb-12 pt-5">
+                  <nav aria-label="文档导航" class="docs-sidebar__nav px-4 pb-12 pt-5">
+                    <div class="docs-sidebar__head">
+                      <span class="docs-sidebar__kicker">文档导航</span>
+                      <span class="docs-sidebar__pill">中文</span>
+                    </div>
                     {showFilter && <SidebarFilter />}
                     <Sidebar items={sidebar ?? []} persist />
                   </nav>
@@ -279,7 +293,7 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
 
 
           {showToc && (
-            <aside aria-label="本页目录" data-nb-toc-scroll-host class="hidden xl:block w-(--nb-toc-width) shrink-0 sticky top-(--nb-header-height) h-[calc(100vh-var(--nb-header-height))] overflow-y-auto">
+            <aside aria-label="本页目录" data-nb-toc-scroll-host class="docs-toc hidden xl:block w-(--nb-toc-width) shrink-0 sticky top-(--nb-header-height) h-[calc(100vh-var(--nb-header-height))] overflow-y-auto">
               <div class="pt-6 pb-8 ps-8 pe-6">
                 {hasToc ? <slot name="toc" /> : <TOC headings={headings} />}
               </div>
@@ -299,7 +313,7 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
       data-mobile-sidebar
       data-state="closed"
       class="group fixed inset-0 m-0 h-full w-full max-h-full max-w-full border-0 bg-transparent p-0 transition-[background-color] duration-250 ease-out data-[state=open]:bg-black/40 motion-reduce:transition-none [&::backdrop]:bg-transparent"
-      aria-label="Site navigation"
+      aria-label="站点导航"
     >
       <div data-mobile-sidebar-panel class="flex h-full w-(--nb-sidebar-width) max-w-[85vw] -translate-x-full flex-col border-e border-border bg-card transition-transform duration-250 ease-out group-data-[state=open]:translate-x-0 rtl:translate-x-full rtl:group-data-[state=open]:translate-x-0 motion-reduce:transition-none">
         <div class="sticky top-0 z-[1] flex items-center justify-between border-b border-border bg-card px-4 py-3">
@@ -308,7 +322,7 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
             <Logo class="h-5 w-8 shrink-0" />
             <span class="sr-only">{config.title}</span>
           </a>
-          <button data-close-sidebar class="flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" aria-label="Close sidebar">
+          <button data-close-sidebar class="flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" aria-label="关闭导航">
             <Icon name="ph:x" class="w-5 h-5" />
           </button>
         </div>
@@ -317,6 +331,33 @@ const showToc = headings !== false && (hasToc || headings.length > 0);
       </div>
     </dialog>
   )}
+
+  <script is:inline>
+    (() => {
+      if (window.__nbDocsProgressBound) return;
+      window.__nbDocsProgressBound = true;
+      let ticking = false;
+
+      const update = () => {
+        ticking = false;
+        const bar = document.querySelector("[data-docs-progress]");
+        if (!(bar instanceof HTMLElement)) return;
+        const doc = document.documentElement;
+        const max = doc.scrollHeight - window.innerHeight;
+        const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+        bar.style.transform = `scaleX(${progress})`;
+      };
+
+      window.addEventListener("scroll", () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(update);
+      }, { passive: true });
+      window.addEventListener("resize", update, { passive: true });
+      document.addEventListener("astro:page-load", update);
+      update();
+    })();
+  </script>
 
   <script>
     import { mount, lockScroll, unlockScroll, generateId } from "@cloudflare/nimbus-docs/client";

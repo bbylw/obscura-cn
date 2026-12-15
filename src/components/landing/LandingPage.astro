@@ -1,0 +1,615 @@
+---
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+import Logo from "@/components/Logo.astro";
+import { config } from "virtual:nimbus/config";
+import { withBase } from "@cloudflare/nimbus-docs/runtime";
+import "@/styles/landing.css";
+
+const href = (path: string) => withBase(path, import.meta.env.BASE_URL);
+const upstream = "https://github.com/h4ckf0r0day/obscura";
+
+const stats = [
+  { value: "30", unit: "MB", label: "空闲内存占用" },
+  { value: "85", unit: "ms", label: "平均页面加载" },
+  { value: "~70", unit: "MiB", label: "单二进制大小" },
+  { value: "3,520", unit: "", label: "拦截的追踪域名" },
+];
+
+const docs = [
+  {
+    title: "快速开始",
+    desc: "安装、第一次抓取、数据提取，以及连接 Puppeteer 或 Playwright。",
+    href: "/quickstart/installation/",
+    icon: "ph:rocket-launch",
+  },
+  {
+    title: "使用指南",
+    desc: "从源码构建、隐身与代理、MCP 服务器、请求拦截与生产部署。",
+    href: "/guides/build-from-source/",
+    icon: "ph:book-open",
+  },
+  {
+    title: "参考手册",
+    desc: "完整的 CLI 命令、CDP 媒体接口与环境变量说明。",
+    href: "/reference/cli/",
+    icon: "ph:terminal-window",
+  },
+  {
+    title: "贡献指南",
+    desc: "了解架构、新增 CDP 方法或 Web API，以及测试与调试方式。",
+    href: "/contributing/architecture/",
+    icon: "ph:git-branch",
+  },
+];
+---
+
+<div class="lp">
+  <!-- ============ HERO ============ -->
+  <section class="lp-hero">
+    <div class="lp-hero__bg" aria-hidden="true"></div>
+    <div class="lp-shell">
+      <div class="lp-hero__inner">
+        <div class="lp-hero__copy">
+          <a class="lp-pill" href={upstream} target="_blank" rel="noopener noreferrer">
+            <span class="lp-pill__dot"></span>
+            <span>开源 · Apache-2.0 · Rust 构建</span>
+            <span class="lp-pill__arrow" aria-hidden="true">↗</span>
+          </a>
+          <h1>
+            <span class="lp-h1-line">为 AI 智能体而生的</span>
+            <span class="lp-gradient-text">无头浏览器</span>
+          </h1>
+          <p class="lp-hero__lead">
+            无需安装 Chromium。Obscura 用 Rust 内置渲染引擎与 V8，在约 30 MB
+            内存里完成页面渲染、数据提取、截图与 PDF 导出。
+          </p>
+          <div class="lp-hero__actions">
+            <a class="lp-btn lp-btn--primary" href={href("/quickstart/installation/")}>
+              快速开始
+              <Icon name="ph:arrow-right" aria-hidden="true" />
+            </a>
+            <a class="lp-btn lp-btn--secondary" href={href("/overview/")}>
+              阅读文档
+              <Icon name="ph:book-open" aria-hidden="true" />
+            </a>
+            <a class="lp-btn lp-btn--ghost" href={upstream} target="_blank" rel="noopener noreferrer">
+              <Icon name="ph:github-logo" aria-hidden="true" />
+              GitHub 源码
+            </a>
+          </div>
+          <div class="lp-hero__meta">
+            <span><Icon name="ph:check" aria-hidden="true" /> 单二进制，零依赖</span>
+            <span><Icon name="ph:check" aria-hidden="true" /> CDP 兼容</span>
+            <span><Icon name="ph:check" aria-hidden="true" /> 内置 MCP 服务器</span>
+          </div>
+        </div>
+
+        <div class="lp-hero__visual">
+          <div class="lp-glow" aria-hidden="true"></div>
+
+          <div class="lp-browser" aria-hidden="true">
+            <div class="lp-browser__bar">
+              <span class="lp-dots"><i></i><i></i><i></i></span>
+              <span class="lp-url"><Icon name="ph:lock-key" /> example.com</span>
+              <span class="lp-latency"><span class="lp-pulse"></span> 85 ms</span>
+            </div>
+            <div class="lp-browser__viewport">
+              <div class="lp-mock-nav">
+                <span class="lp-mock-brand"><span class="lp-mock-logo"></span> Northstar</span>
+                <span class="lp-mock-links"><span></span><span></span><span></span></span>
+                <span class="lp-mock-btn"></span>
+              </div>
+              <div class="lp-mock-hero">
+                <div class="lp-mock-copy">
+                  <span class="lp-mock-kicker">RENDERED · NO CHROMIUM</span>
+                  <h3>把网页，<br />变成你想要的数据。</h3>
+                  <p></p>
+                  <p class="short"></p>
+                  <div class="lp-mock-cta"><span></span><span></span></div>
+                </div>
+                <div class="lp-mock-art">
+                  <span class="lp-orb"></span>
+                  <span class="lp-art-card lp-art-card--1"></span>
+                  <span class="lp-art-card lp-art-card--2"></span>
+                </div>
+              </div>
+              <div class="lp-mock-grid"><div></div><div></div><div></div></div>
+            </div>
+          </div>
+
+          <div class="lp-terminal lp-terminal--hero" aria-hidden="true">
+            <div class="lp-terminal__top">
+              <span>$ bash</span>
+              <span class="lp-terminal__ok">exit 0</span>
+            </div>
+            <pre><span class="lp-cmd">$</span> obscura fetch https://example.com \
+  --eval <span class="lp-str">"document.title"</span>
+
+<span class="lp-out">"Example Domain"</span></pre>
+          </div>
+
+          <div class="lp-float lp-float--mem" aria-hidden="true">
+            <span class="lp-float__icon"><Icon name="ph:lightning" /></span>
+            <div>
+              <span>内存占用</span>
+              <strong>30 MB</strong>
+            </div>
+          </div>
+          <div class="lp-float lp-float--cdp" aria-hidden="true">
+            <span class="lp-live"></span> CDP · MCP · Ready
+          </div>
+        </div>
+      </div>
+
+      <dl class="lp-stats lp-reveal">
+        {stats.map((stat) => (
+          <div class="lp-stat">
+            <dt class="sr-only">{stat.label}</dt>
+            <strong>{stat.value}{stat.unit && <em>{stat.unit}</em>}</strong>
+            <dd>{stat.label}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <!-- ============ FEATURES ============ -->
+  <section class="lp-section lp-features" id="features">
+    <div class="lp-shell">
+      <header class="lp-section__head lp-reveal">
+        <span class="lp-eyebrow">为什么选择 Obscura</span>
+        <h2>把浏览器的重，<br />变成引擎的轻。</h2>
+        <p>从抓取到渲染，从隐身到给智能体调用，一整套能力装进一个二进制文件。</p>
+      </header>
+
+      <div class="lp-bento">
+        <article class="lp-card lp-card--render lp-reveal">
+          <span class="lp-card__icon"><Icon name="ph:monitor" aria-hidden="true" /></span>
+          <h3>原生渲染，无需 Chromium</h3>
+          <p>
+            内置 CSS 布局与绘制、视口与整页截图、能感知滚动的页面捕获，以及光栅化
+            PDF 导出。不需要再安装 Chrome。
+          </p>
+          <div class="lp-render-demo" aria-hidden="true">
+            <div class="lp-pipeline">
+              <span><i></i> HTML + CSS</span>
+              <span><i></i> Layout / Paint</span>
+              <span><i></i> Screenshot</span>
+              <span><i></i> Raster PDF</span>
+            </div>
+            <div class="lp-render-canvas"></div>
+          </div>
+        </article>
+
+        <article class="lp-card lp-card--cdp lp-reveal">
+          <span class="lp-card__icon"><Icon name="ph:plugs-connected" aria-hidden="true" /></span>
+          <h3>CDP 兼容</h3>
+          <p>
+            通过 WebSocket 暴露 Chrome DevTools Protocol，现有 Puppeteer 与
+            Playwright 脚本只需换个端点。
+          </p>
+          <div class="lp-cdp-lines" aria-hidden="true">
+            <span><b>Page.navigate</b> <em>ok</em></span>
+            <span><b>Runtime.evaluate</b> <em>ok</em></span>
+            <span><b>Page.captureScreenshot</b> <em>ok</em></span>
+            <span><b>Page.printToPDF</b> <em>ok</em></span>
+          </div>
+        </article>
+
+        <article class="lp-card lp-card--stealth lp-reveal">
+          <span class="lp-card__icon"><Icon name="ph:eye-slash" aria-hidden="true" /></span>
+          <h3>隐身模式</h3>
+          <p>浏览器一致的 TLS 指纹、身份保护与追踪器拦截列表，不牺牲渲染能力。</p>
+          <div class="lp-card__tags">
+            <span>TLS 指纹</span>
+            <span>isTrusted</span>
+            <span>webdriver = false</span>
+          </div>
+        </article>
+
+        <article class="lp-card lp-card--mcp lp-reveal">
+          <span class="lp-card__icon"><Icon name="ph:robot" aria-hidden="true" /></span>
+          <h3>为智能体而建</h3>
+          <p>内置 MCP 服务器，让 Claude Desktop、Claude Code、Cursor 直接导航、点击、填表和截图。</p>
+          <div class="lp-card__tags">
+            <span>navigate</span>
+            <span>snapshot</span>
+            <span>click</span>
+            <span>screenshot</span>
+          </div>
+        </article>
+
+        <article class="lp-card lp-card--rust lp-reveal">
+          <span class="lp-card__icon"><Icon name="ph:cube" aria-hidden="true" /></span>
+          <h3>Rust 内核，单文件分发</h3>
+          <p>也可以作为 Rust 库嵌入自己的程序，通过 Browser、Page 与 Element API 直接控制引擎。</p>
+          <div class="lp-card__tags">
+            <span>Apache-2.0</span>
+            <span>Linux · macOS · Windows</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CODE SHOWCASE ============ -->
+  <section class="lp-section lp-showcase" id="showcase">
+    <div class="lp-shell">
+      <header class="lp-section__head lp-section__head--center lp-reveal">
+        <span class="lp-eyebrow">接入方式</span>
+        <h2>一行命令，或者你熟悉的 API。</h2>
+        <p>命令行、Puppeteer、MCP 和 Rust 库，共用同一个渲染内核。</p>
+      </header>
+
+      <div class="lp-demo lp-reveal" data-lp-tabs>
+        <div class="lp-demo__bar">
+          <span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="lp-tabs" role="tablist" aria-label="接入方式示例">
+            <button class="lp-tab" role="tab" id="lp-tab-cli" aria-controls="lp-panel-cli" aria-selected="true" data-lp-tab="cli">命令行</button>
+            <button class="lp-tab" role="tab" id="lp-tab-puppeteer" aria-controls="lp-panel-puppeteer" aria-selected="false" tabindex="-1" data-lp-tab="puppeteer">Puppeteer</button>
+            <button class="lp-tab" role="tab" id="lp-tab-mcp" aria-controls="lp-panel-mcp" aria-selected="false" tabindex="-1" data-lp-tab="mcp">MCP</button>
+            <button class="lp-tab" role="tab" id="lp-tab-rust" aria-controls="lp-panel-rust" aria-selected="false" tabindex="-1" data-lp-tab="rust">Rust</button>
+          </div>
+          <span class="lp-demo__file" data-lp-file>fetch.sh</span>
+        </div>
+
+        <div class="lp-panel is-active" role="tabpanel" id="lp-panel-cli" aria-labelledby="lp-tab-cli" data-lp-panel="cli">
+          <pre><code><span class="tok-cmd">$</span> obscura fetch https://example.com \
+    --eval <span class="tok-str">"document.title"</span>
+
+<span class="tok-out">"Example Domain"</span>
+
+<span class="tok-comment"># 或者启动 CDP 服务器</span>
+<span class="tok-cmd">$</span> obscura serve --port 9222
+
+<span class="tok-comment"># 启用隐身模式与追踪器拦截</span>
+<span class="tok-cmd">$</span> obscura serve --port 9222 --stealth</code></pre>
+        </div>
+
+        <div class="lp-panel" role="tabpanel" id="lp-panel-puppeteer" aria-labelledby="lp-tab-puppeteer" data-lp-panel="puppeteer" hidden>
+          <pre><code><span class="tok-k">import</span> puppeteer <span class="tok-k">from</span> <span class="tok-str">'puppeteer-core'</span>;
+
+<span class="tok-k">const</span> browser = <span class="tok-k">await</span> puppeteer.<span class="tok-fn">connect</span>(&#123;
+  browserWSEndpoint: <span class="tok-str">'ws://127.0.0.1:9222'</span>,
+&#125;);
+<span class="tok-k">const</span> page = <span class="tok-k">await</span> browser.<span class="tok-fn">newPage</span>();
+<span class="tok-k">await</span> page.<span class="tok-fn">goto</span>(<span class="tok-str">'https://example.com'</span>, &#123; waitUntil: <span class="tok-str">'load'</span> &#125;);
+<span class="tok-k">await</span> page.<span class="tok-fn">screenshot</span>(&#123; path: <span class="tok-str">'page.png'</span>, fullPage: <span class="tok-b">true</span> &#125;);</code></pre>
+        </div>
+
+        <div class="lp-panel" role="tabpanel" id="lp-panel-mcp" aria-labelledby="lp-tab-mcp" data-lp-panel="mcp" hidden>
+          <pre><code>&#123;
+  <span class="tok-key">"mcpServers"</span>: &#123;
+    <span class="tok-key">"obscura"</span>: &#123;
+      <span class="tok-key">"command"</span>: <span class="tok-str">"obscura"</span>,
+      <span class="tok-key">"args"</span>: [<span class="tok-str">"mcp"</span>]
+    &#125;
+  &#125;
+&#125;
+
+<span class="tok-comment"># 一条命令启动 MCP 服务器</span>
+<span class="tok-cmd">$</span> obscura mcp --stealth</code></pre>
+        </div>
+
+        <div class="lp-panel" role="tabpanel" id="lp-panel-rust" aria-labelledby="lp-tab-rust" data-lp-panel="rust" hidden>
+          <pre><code><span class="tok-k">use</span> obscura::Browser;
+<span class="tok-k">use</span> std::time::Duration;
+
+<span class="tok-attr">#[tokio::main(flavor = "current_thread")]</span>
+<span class="tok-k">async fn</span> <span class="tok-fn">main</span>() -&gt; anyhow::Result&lt;()&gt; &#123;
+    <span class="tok-k">let</span> browser = Browser::<span class="tok-fn">builder</span>().<span class="tok-fn">stealth</span>(<span class="tok-b">true</span>).<span class="tok-fn">build</span>()?;
+    <span class="tok-k">let mut</span> page = browser.<span class="tok-fn">new_page</span>().<span class="tok-k">await</span>?;
+    page.<span class="tok-fn">goto</span>(<span class="tok-str">"https://example.com"</span>).<span class="tok-k">await</span>?;
+
+    <span class="tok-k">let</span> title = page.<span class="tok-fn">evaluate</span>(<span class="tok-str">"document.title"</span>);
+    <span class="tok-fn">println!</span>(<span class="tok-str">"Title: &#123;&#125;"</span>, title);
+    <span class="tok-k">Ok</span>(())
+&#125;</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BENCHMARKS ============ -->
+  <section class="lp-section lp-bench" id="benchmark">
+    <div class="lp-shell">
+      <div class="lp-bench__grid">
+        <div class="lp-reveal">
+          <header class="lp-section__head" style="margin-bottom: 0;">
+            <span class="lp-eyebrow">性能基准</span>
+            <h2>更快，也更省。</h2>
+            <p>
+              省掉一整个 Chromium 进程，启动几乎即时、内存只有零头，页面加载也快出一个数量级。
+            </p>
+          </header>
+          <div class="lp-bench__stats">
+            <div class="lp-bench__stat">
+              <span>内存占用</span>
+              <strong>30 MB <em>vs 200+ MB</em></strong>
+            </div>
+            <div class="lp-bench__stat">
+              <span>二进制大小</span>
+              <strong>~70 MiB <em>vs 300+ MB</em></strong>
+            </div>
+            <div class="lp-bench__stat">
+              <span>启动耗时</span>
+              <strong>即时 <em>vs ~2s</em></strong>
+            </div>
+            <div class="lp-bench__stat">
+              <span>反检测能力</span>
+              <strong>内置 <em>vs 无</em></strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="lp-bench-card lp-reveal">
+          <div class="lp-bench-card__head">
+            <h3>页面加载耗时（越低越好）</h3>
+            <div class="lp-bench-legend">
+              <span><i></i> Obscura</span>
+              <span><i></i> Chrome</span>
+            </div>
+          </div>
+
+          <div class="lp-bench-row">
+            <div class="lp-bench-row__top">
+              <span>静态 HTML</span>
+              <span class="lp-bench-row__vals"><strong>51 ms</strong><em>vs ~500 ms</em></span>
+            </div>
+            <div class="lp-bars" aria-hidden="true">
+              <div class="lp-bar lp-bar--ours"><i style="--w: 10.2%"></i></div>
+              <div class="lp-bar lp-bar--chrome"><i style="--w: 100%"></i></div>
+            </div>
+          </div>
+
+          <div class="lp-bench-row">
+            <div class="lp-bench-row__top">
+              <span>JavaScript + XHR + fetch</span>
+              <span class="lp-bench-row__vals"><strong>84 ms</strong><em>vs ~800 ms</em></span>
+            </div>
+            <div class="lp-bars" aria-hidden="true">
+              <div class="lp-bar lp-bar--ours"><i style="--w: 10.5%"></i></div>
+              <div class="lp-bar lp-bar--chrome"><i style="--w: 100%"></i></div>
+            </div>
+          </div>
+
+          <div class="lp-bench-row">
+            <div class="lp-bench-row__top">
+              <span>动态脚本</span>
+              <span class="lp-bench-row__vals"><strong>78 ms</strong><em>vs ~700 ms</em></span>
+            </div>
+            <div class="lp-bars" aria-hidden="true">
+              <div class="lp-bar lp-bar--ours"><i style="--w: 11.1%"></i></div>
+              <div class="lp-bar lp-bar--chrome"><i style="--w: 100%"></i></div>
+            </div>
+          </div>
+
+          <p class="lp-bench-note">
+            数据来自上游基准测试。完整套件（WPT 一致性、障碍赛道与真实语料库）见
+            obscura-benchmark。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STEALTH ============ -->
+  <section class="lp-section" id="stealth">
+    <div class="lp-shell">
+      <div class="lp-stealth__grid">
+        <div class="lp-stealth-visual lp-reveal" aria-hidden="true">
+          <div class="lp-radar">
+            <span class="lp-radar__icon"><Icon name="ph:shield-check" /></span>
+            <strong>隐身构建已启用</strong>
+            <span>浏览器指纹 · 追踪器拦截 · 身份保护</span>
+          </div>
+          <span class="lp-stealth-chip lp-stealth-chip--1"><i></i> TLS 指纹</span>
+          <span class="lp-stealth-chip lp-stealth-chip--2"><i></i> isTrusted = true</span>
+          <span class="lp-stealth-chip lp-stealth-chip--3"><i></i> webdriver = false</span>
+          <span class="lp-stealth-chip lp-stealth-chip--4"><i></i> 3,520 个域名已拦截</span>
+        </div>
+
+        <div class="lp-stealth-copy lp-reveal">
+          <header class="lp-section__head" style="margin-bottom: 0;">
+            <span class="lp-eyebrow">隐身模式</span>
+            <h2>像真实用户一样<br />访问网页。</h2>
+            <p>
+              使用 <code>--features render,stealth</code> 构建，运行时加上
+              <code>--stealth</code>。启用隐身不会移除截图、录屏、PDF、CDP 或 MCP。
+            </p>
+          </header>
+
+          <ul class="lp-stealth-list">
+            <li>
+              <span><Icon name="ph:check" aria-hidden="true" /></span>
+              <div>
+                <strong>按会话随机化指纹</strong>
+                <p>GPU、屏幕、canvas、音频与电池信息每个会话独立变化。</p>
+              </div>
+            </li>
+            <li>
+              <span><Icon name="ph:check" aria-hidden="true" /></span>
+              <div>
+                <strong>原生函数伪装与干净的事件</strong>
+                <p>派发的事件带 <code>event.isTrusted = true</code>，隐藏内部属性并伪装原生函数。</p>
+              </div>
+            </li>
+            <li>
+              <span><Icon name="ph:check" aria-hidden="true" /></span>
+              <div>
+                <strong>拦截 3,520 个追踪域名</strong>
+                <p>阻止分析、广告、遥测与指纹脚本加载，使用 wreq / BoringSSL 传输层。</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="lp-limit-note">
+            <Icon name="ph:info" aria-hidden="true" />
+            <span>隐身模式不处理交互式 CAPTCHA、Cloudflare 交互式挑战或基于 IP 的速率限制。详见配置隐身模式与代理指南。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DOCS ============ -->
+  <section class="lp-section" id="docs" style="padding-top: 0;">
+    <div class="lp-shell">
+      <header class="lp-section__head lp-reveal">
+        <span class="lp-eyebrow">中文文档</span>
+        <h2>从第一次请求到生产部署。</h2>
+        <p>完整翻译自上游 README 与 Wiki，代码、命令和参数保持原样，随时可查。</p>
+      </header>
+
+      <div class="lp-docs-grid">
+        {docs.map((doc) => (
+          <a class="lp-doc-card lp-reveal" href={href(doc.href)}>
+            <div class="lp-doc-card__top">
+              <span class="lp-doc-card__icon"><Icon name={doc.icon} aria-hidden="true" /></span>
+              <span class="lp-doc-card__arrow" aria-hidden="true"><Icon name="ph:arrow-up-right" class="h-4 w-4" /></span>
+            </div>
+            <h3>{doc.title}</h3>
+            <p>{doc.desc}</p>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CTA ============ -->
+  <section class="lp-cta">
+    <div class="lp-shell">
+      <div class="lp-cta__panel lp-reveal">
+        <h2>准备好换掉 Chromium 了吗？</h2>
+        <p>下载单个可执行文件，或直接启动 Docker 容器。几分钟内完成第一次抓取。</p>
+        <div class="lp-cta__actions">
+          <a class="lp-btn lp-btn--primary" href={href("/quickstart/installation/")}>
+            开始安装
+            <Icon name="ph:arrow-right" aria-hidden="true" />
+          </a>
+          <a class="lp-btn lp-btn--dark" href={href("/quickstart/connect-puppeteer-playwright/")}>
+            连接 Puppeteer / Playwright
+          </a>
+        </div>
+        <div class="lp-install" aria-label="示例命令">
+          <b>$</b> obscura fetch https://example.com --eval "document.title"
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="lp-footer">
+    <div class="lp-shell">
+      <div class="lp-footer__grid">
+        <div class="lp-footer__brand">
+          <a href={href("/")} class="lp-brand" aria-label={config.title}>
+            <span class="lp-brand__mark"><Logo class="h-5 w-5" /></span>
+            <span class="lp-brand__name">Obscura</span>
+            <span class="lp-brand__tag">中文文档</span>
+          </a>
+          <p>用 Rust 编写的开源无头浏览器，面向 AI 智能体与网页抓取。轻量、隐身，无需 Chromium 进程。</p>
+        </div>
+
+        <div class="lp-footer__cols">
+          <div class="lp-footer__col">
+            <h4>文档</h4>
+            <a href={href("/quickstart/installation/")}>快速开始</a>
+            <a href={href("/guides/build-from-source/")}>使用指南</a>
+            <a href={href("/reference/cli/")}>CLI 参考</a>
+            <a href={href("/reference/environment-variables/")}>环境变量</a>
+          </div>
+          <div class="lp-footer__col">
+            <h4>上游项目</h4>
+            <a href={upstream} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+            <a href={`${upstream}/releases`} target="_blank" rel="noopener noreferrer">Releases ↗</a>
+            <a href="https://github.com/h4ckf0r0day/obscura-benchmark" target="_blank" rel="noopener noreferrer">基准测试套件 ↗</a>
+            <a href={`${upstream}/blob/main/README.md`} target="_blank" rel="noopener noreferrer">上游 README ↗</a>
+          </div>
+          <div class="lp-footer__col">
+            <h4>本站</h4>
+            <a href={href("/overview/")}>文档概览</a>
+            <a href={href("/contributing/architecture/")}>贡献指南</a>
+            <a href={href("/llms.txt")}>llms.txt</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-footer__bottom">
+        <span>© {new Date().getFullYear()} Obscura 中文文档 · 非官方翻译，内容基于上游 Apache-2.0 项目。</span>
+        <span>Rust · V8 · CDP · MCP</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+  const fileNames: Record<string, string> = {
+    cli: "fetch.sh",
+    puppeteer: "capture.mjs",
+    mcp: "mcp.json",
+    rust: "main.rs",
+  };
+
+  const initTabs = () => {
+    document.querySelectorAll<HTMLElement>("[data-lp-tabs]").forEach((root) => {
+      if (root.dataset.lpTabsBound === "true") return;
+      root.dataset.lpTabsBound = "true";
+
+      const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-lp-tab]"));
+      const panels = Array.from(root.querySelectorAll<HTMLElement>("[data-lp-panel]"));
+      const file = root.querySelector<HTMLElement>("[data-lp-file]");
+
+      const select = (name: string, focus = false) => {
+        tabs.forEach((tab) => {
+          const active = tab.dataset.lpTab === name;
+          tab.setAttribute("aria-selected", String(active));
+          tab.tabIndex = active ? 0 : -1;
+          if (active && focus) tab.focus();
+        });
+        panels.forEach((panel) => {
+          const active = panel.dataset.lpPanel === name;
+          panel.classList.toggle("is-active", active);
+          panel.hidden = !active;
+        });
+        if (file) file.textContent = fileNames[name] ?? "";
+      };
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => select(tab.dataset.lpTab ?? "cli"));
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          event.preventDefault();
+          const next = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          select(tabs[next].dataset.lpTab ?? "cli", true);
+        });
+      });
+    });
+  };
+
+  const initReveal = () => {
+    const items = Array.from(document.querySelectorAll<HTMLElement>(".lp-reveal:not(.is-visible)"));
+    if (items.length === 0) return;
+    if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      items.forEach((item) => item.classList.add("is-visible"));
+      return;
+    }
+    document.documentElement.classList.add("lp-motion");
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-visible");
+        observer.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
+    items.forEach((item) => observer.observe(item));
+  };
+
+  const initLanding = () => {
+    initTabs();
+    initReveal();
+  };
+
+  document.addEventListener("astro:page-load", initLanding);
+  initLanding();
+</script>

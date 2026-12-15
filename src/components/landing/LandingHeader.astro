@@ -1,0 +1,88 @@
+---
+import Logo from "@/components/Logo.astro";
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+import SearchTrigger from "@/components/ui/search/SearchTrigger.astro";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { config } from "virtual:nimbus/config";
+import { withBase } from "@cloudflare/nimbus-docs/runtime";
+
+const href = (path: string) => withBase(path, import.meta.env.BASE_URL);
+const links = [
+  { label: "特性", href: "#features" },
+  { label: "接入方式", href: "#showcase" },
+  { label: "性能", href: "#benchmark" },
+  { label: "隐身模式", href: "#stealth" },
+  { label: "文档", href: href("/overview/") },
+];
+---
+
+<header class="lp-header">
+  <div class="lp-shell lp-header__inner">
+    <a href={href("/")} class="lp-brand" aria-label={config.title}>
+      <span class="lp-brand__mark"><Logo class="h-5 w-5" /></span>
+      <span class="lp-brand__name">Obscura</span>
+      <span class="lp-brand__tag">中文文档</span>
+    </a>
+
+    <nav class="lp-nav" aria-label="主导航">
+      {links.map((link) => (
+        <a href={link.href}>{link.label}</a>
+      ))}
+    </nav>
+
+    <div class="lp-header__actions">
+      <SearchTrigger />
+      {config.github && (
+        <a
+          href={config.github}
+          class="lp-icon-btn"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="GitHub 仓库"
+        >
+          <Icon name="ph:github-logo" class="h-4 w-4" />
+        </a>
+      )}
+      <ThemeToggle />
+      <a class="lp-btn lp-btn--primary lp-btn--sm lp-header__cta" href={href("/quickstart/installation/")}>
+        开始使用
+      </a>
+      <details class="lp-mobile-nav">
+        <summary class="lp-icon-btn lp-mobile-nav__btn" aria-label="打开导航">
+          <Icon name="ph:list" class="h-5 w-5" />
+        </summary>
+        <div class="lp-mobile-panel">
+          <nav aria-label="移动端导航">
+            {links.map((link) => (
+              <a href={link.href}>{link.label}</a>
+            ))}
+            <a href={href("/quickstart/installation/")}>快速开始</a>
+          </nav>
+          <a class="lp-btn lp-btn--primary lp-btn--sm" href={href("/quickstart/installation/")}>
+            开始使用
+          </a>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  const initMobileNav = () => {
+    document.querySelectorAll<HTMLDetailsElement>(".lp-mobile-nav").forEach((details) => {
+      if (details.dataset.lpBound === "true") return;
+      details.dataset.lpBound = "true";
+      details.addEventListener("click", (event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("a")) details.open = false;
+      });
+      document.addEventListener("click", (event) => {
+        const target = event.target as Node | null;
+        if (details.open && target && !details.contains(target)) details.open = false;
+      });
+    });
+  };
+
+  document.addEventListener("astro:page-load", initMobileNav);
+  initMobileNav();
+</script>
