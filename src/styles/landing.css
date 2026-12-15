@@ -34,6 +34,10 @@
   padding-inline: clamp(1.25rem, 4vw, 2.5rem);
 }
 
+.lp section[id] {
+  scroll-margin-top: 5.25rem;
+}
+
 /* ---------- Header ---------- */
 
 .lp-header {
@@ -241,6 +245,10 @@
 .lp-btn--primary:hover {
   transform: translateY(-1px);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 16px 32px -12px rgba(234, 88, 12, 0.75);
+}
+
+.lp-btn:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .lp-btn--secondary {
@@ -1843,6 +1851,12 @@
   border-radius: 0.75rem;
   background: color-mix(in oklch, var(--lp-amber-bright) 12%, transparent);
   color: var(--lp-amber);
+  transition: transform 0.22s ease, background-color 0.22s ease;
+}
+
+.lp-doc-card:hover .lp-doc-card__icon {
+  transform: translateY(-2px);
+  background: color-mix(in oklch, var(--lp-amber-bright) 20%, transparent);
 }
 
 .lp-doc-card__icon svg {
@@ -1960,6 +1974,20 @@
 .lp-install b {
   color: #fbbf24;
   font-weight: 500;
+}
+
+@media (max-width: 520px) {
+  .lp-install {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0.7rem 0.8rem;
+    font-size: 0.68rem;
+    line-height: 1.7;
+    overflow-x: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ---------- Footer ---------- */
