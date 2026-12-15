@@ -72,7 +72,7 @@ const nimbusConfig = defineNimbusConfig({
         ],
       },
       {
-        label: "上游仓库",
+        label: "GitHub",
         link: "https://github.com/h4ckf0r0day/obscura",
       },
     ],

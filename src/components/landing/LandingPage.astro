@@ -53,7 +53,6 @@ const docs = [
           <a class="lp-pill" href={upstream} target="_blank" rel="noopener noreferrer">
             <span class="lp-pill__dot"></span>
             <span>开源 · Apache-2.0 · Rust 构建</span>
-            <span class="lp-pill__arrow" aria-hidden="true">↗</span>
           </a>
           <h1>
             <span class="lp-h1-line">为 AI 智能体而生的</span>
@@ -66,7 +65,6 @@ const docs = [
           <div class="lp-hero__actions">
             <a class="lp-btn lp-btn--primary" href={href("/quickstart/installation/")}>
               快速开始
-              <Icon name="ph:arrow-right" aria-hidden="true" />
             </a>
             <a class="lp-btn lp-btn--secondary" href={href("/overview/")}>
               阅读文档
@@ -385,7 +383,7 @@ const docs = [
           </div>
 
           <p class="lp-bench-note">
-            数据来自上游基准测试。完整套件（WPT 一致性、障碍赛道与真实语料库）见
+            数据来自官方基准测试。完整套件（WPT 一致性、障碍赛道与真实语料库）见
             obscura-benchmark。
           </p>
         </div>
@@ -458,7 +456,7 @@ const docs = [
       <header class="lp-section__head lp-reveal">
         <span class="lp-eyebrow">文档</span>
         <h2>从第一次请求到生产部署。</h2>
-        <p>完整翻译自上游 README 与 Wiki，代码、命令和参数保持原样，随时可查。</p>
+        <p>完整翻译自 README 与 Wiki，代码、命令和参数保持原样，随时可查。</p>
       </header>
 
       <div class="lp-docs-grid">
@@ -466,7 +464,6 @@ const docs = [
           <a class="lp-doc-card lp-reveal" href={href(doc.href)}>
             <div class="lp-doc-card__top">
               <span class="lp-doc-card__icon"><Icon name={doc.icon} aria-hidden="true" /></span>
-              <span class="lp-doc-card__arrow" aria-hidden="true"><Icon name="ph:arrow-up-right" class="h-4 w-4" /></span>
             </div>
             <h3>{doc.title}</h3>
             <p>{doc.desc}</p>
@@ -485,7 +482,6 @@ const docs = [
         <div class="lp-cta__actions">
           <a class="lp-btn lp-btn--primary" href={href("/quickstart/installation/")}>
             开始安装
-            <Icon name="ph:arrow-right" aria-hidden="true" />
           </a>
           <a class="lp-btn lp-btn--dark" href={href("/quickstart/connect-puppeteer-playwright/")}>
             连接 Puppeteer / Playwright
@@ -519,23 +515,17 @@ const docs = [
             <a href={href("/reference/environment-variables/")}>环境变量</a>
           </div>
           <div class="lp-footer__col">
-            <h4>上游项目</h4>
-            <a href={upstream} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
-            <a href={`${upstream}/releases`} target="_blank" rel="noopener noreferrer">Releases ↗</a>
-            <a href="https://github.com/h4ckf0r0day/obscura-benchmark" target="_blank" rel="noopener noreferrer">基准测试套件 ↗</a>
-            <a href={`${upstream}/blob/main/README.md`} target="_blank" rel="noopener noreferrer">上游 README ↗</a>
-          </div>
-          <div class="lp-footer__col">
-            <h4>本站</h4>
-            <a href={href("/overview/")}>文档概览</a>
-            <a href={href("/contributing/architecture/")}>贡献指南</a>
-            <a href={href("/llms.txt")}>llms.txt</a>
+            <h4>链接</h4>
+            <a href={upstream} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={`${upstream}/releases`} target="_blank" rel="noopener noreferrer">Releases</a>
+            <a href="https://github.com/h4ckf0r0day/obscura-benchmark" target="_blank" rel="noopener noreferrer">基准测试</a>
+            <a href={`${upstream}/blob/main/README.md`} target="_blank" rel="noopener noreferrer">README</a>
           </div>
         </div>
       </div>
 
       <div class="lp-footer__bottom">
-        <span>© {new Date().getFullYear()} Obscura · 非官方翻译，内容基于上游 Apache-2.0 项目。</span>
+        <span>© {new Date().getFullYear()} Obscura · 非官方翻译</span>
         <span>Rust · V8 · CDP · MCP</span>
       </div>
     </div>

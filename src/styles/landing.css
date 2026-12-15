@@ -347,11 +347,6 @@
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--lp-amber-bright) 22%, transparent);
 }
 
-.lp-pill__arrow {
-  color: var(--lp-amber);
-  margin-left: 0.1rem;
-}
-
 .lp-hero h1 {
   margin: 1.35rem 0 0;
   font-size: clamp(2.35rem, 5.5vw, 4.35rem);
@@ -1855,16 +1850,6 @@
   height: 1.15rem;
 }
 
-.lp-doc-card__arrow {
-  color: var(--nb-muted-foreground);
-  transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.lp-doc-card:hover .lp-doc-card__arrow {
-  transform: translate(2px, -2px);
-  color: var(--lp-amber);
-}
-
 .lp-doc-card h3 {
   margin: 1rem 0 0;
   font-size: 1rem;
@@ -2000,7 +1985,7 @@
 
 .lp-footer__cols {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
 }
 
@@ -2044,7 +2029,7 @@
   }
 
   .lp-footer__cols {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
