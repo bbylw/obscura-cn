@@ -36,8 +36,8 @@ jobs:
       - name: Build site
         run: pnpm build
         env:
-          SITE_URL: https://w404.nyc.mn
-          BASE_PATH: /obscura-cn
+          SITE_URL: https://obscura.ndjp.net
+          BASE_PATH: /
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

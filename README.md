@@ -262,7 +262,7 @@ obscura fetch http://127.0.0.1:3000 --allow-private-network --dump text
 obscura serve --port 9222 --allow-private-network
 ```
 
-完整的允许/拒绝规则（包括 DNS 解析阶段的检查）见[环境变量](https://w404.nyc.mn/obscura-cn/reference/environment-variables/)。
+完整的允许/拒绝规则（包括 DNS 解析阶段的检查）见[环境变量](https://obscura.ndjp.net/reference/environment-variables/)。
 
 ## 渲染
 
@@ -275,7 +275,7 @@ await page.screenshot({ path: 'page.png', fullPage: true });
 await page.pdf({ path: 'page.pdf', format: 'A4', printBackground: true });
 ```
 
-当前实现覆盖块级、行内、flex、grid、表格、浮动、定位、溢出、变换、文本、图片、SVG、canvas、背景、边框和动画路径。它仍在持续演进，是一个独立的引擎：长尾 CSS、部分 Web API、媒体播放、合成器效果和平台字体光栅化可能与 Chromium 存在差异。现有的 [Puppeteer](https://w404.nyc.mn/obscura-cn/guides/puppeteer/)、[Playwright](https://w404.nyc.mn/obscura-cn/guides/playwright/) 和 [MCP](https://w404.nyc.mn/obscura-cn/guides/mcp-server/) 指南介绍了各自的捕获 API 和限制。
+当前实现覆盖块级、行内、flex、grid、表格、浮动、定位、溢出、变换、文本、图片、SVG、canvas、背景、边框和动画路径。它仍在持续演进，是一个独立的引擎：长尾 CSS、部分 Web API、媒体播放、合成器效果和平台字体光栅化可能与 Chromium 存在差异。现有的 [Puppeteer](https://obscura.ndjp.net/guides/puppeteer/)、[Playwright](https://obscura.ndjp.net/guides/playwright/) 和 [MCP](https://obscura.ndjp.net/guides/mcp-server/) 指南介绍了各自的捕获 API 和限制。
 
 ### 启动 CDP 服务器
 
@@ -303,7 +303,7 @@ obscura --proxy http://127.0.0.1:8080 scrape https://example.com https://news.yc
 
 ## Puppeteer / Playwright
 
-[媒体偏好模拟](https://w404.nyc.mn/obscura-cn/reference/cdp-media/)涵盖 color-scheme 和 reduced-motion 覆盖。
+[媒体偏好模拟](https://obscura.ndjp.net/reference/cdp-media/)涵盖 color-scheme 和 reduced-motion 覆盖。
 
 ### Puppeteer
 
@@ -439,7 +439,7 @@ OBSCURA_SCRIPT_DEADLINE_MS=60000 obscura serve --port 9222
 OBSCURA_MODULE_BUDGET_MS=10000 obscura serve --port 9222
 ```
 
-尚未挂载的 SPA 外壳已经让应用模块拥有完整的 `OBSCURA_SCRIPT_DEADLINE_MS` 预算。`OBSCURA_FETCH_TIMEOUT_MS` 控制模块的网络请求，而不是其求值时间。完整的超时模型见[环境变量](https://w404.nyc.mn/obscura-cn/reference/environment-variables/)。
+尚未挂载的 SPA 外壳已经让应用模块拥有完整的 `OBSCURA_SCRIPT_DEADLINE_MS` 预算。`OBSCURA_FETCH_TIMEOUT_MS` 控制模块的网络请求，而不是其求值时间。完整的超时模型见[环境变量](https://obscura.ndjp.net/reference/environment-variables/)。
 
 ### `obscura serve`
 

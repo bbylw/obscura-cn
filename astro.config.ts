@@ -5,10 +5,10 @@ import nimbus, {
 } from "@cloudflare/nimbus-docs";
 import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
 
-// GitHub Pages project site: https://w404.nyc.mn/obscura-cn/
+// GitHub Pages custom domain: https://obscura.ndjp.net/
 // Set SITE_URL and BASE_PATH in the deployment environment for another host.
-const site = process.env.SITE_URL ?? "https://w404.nyc.mn";
-const base = process.env.BASE_PATH ?? "/obscura-cn";
+const site = process.env.SITE_URL ?? "https://obscura.ndjp.net";
+const base = process.env.BASE_PATH ?? "/";
 
 const nimbusConfig = defineNimbusConfig({
   site,
